@@ -28,9 +28,9 @@ Both run the same code and use the same config.
 
 ## A. Install on the Boox Note 3
 
-1. **Get the APK.** Download `daily-dashboard.apk` from the latest
-   [GitHub Release](../../releases), or from the *daily-dashboard-apk* artifact
-   of a CI run. You can also build it yourself (see below).
+1. **Get the APK.** Build it yourself (see [Building](#building)), or start the
+   *CI* workflow by hand on GitHub (Actions → CI → Run workflow) and download
+   the *daily-dashboard-apk* artifact.
 2. **Install it.** Copy the APK to the Boox over USB, or open its download
    link in the Boox browser. Tap it and allow installing from that source
    when asked.
@@ -212,7 +212,7 @@ cd android && ANDROID_NDK_HOME=/path/to/ndk ./gradlew assembleRelease
 ```
 
 Gradle cross-compiles the Rust library first. CI (`.github/workflows/ci.yml`)
-does all of this on every push. Pushing a `v*` tag attaches the APK to a
-GitHub Release.
+runs the tests on every push. The APK job only runs when you start the
+workflow by hand (Actions → CI → Run workflow), and keeps the APK for 7 days.
 
 `docs/screenshot.js` renders the page at the Note 3's 1404×1872 resolution.
