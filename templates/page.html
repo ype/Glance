@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Today</title>
+<style>
+/* Designed for a 10.3" e-ink panel (Boox Note 3, 1404×1872 portrait) but
+   sized in vw so it looks identical at any portrait width.
+   E-ink rules: black on white, few greys, thick strokes, no animation.
+   This file holds the page shell; each integration ships its own panel CSS. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 2.55vw; background: #fff; }
+body {
+  font-family: "Roboto", "Helvetica Neue", Arial, sans-serif;
+  color: #000; background: #fff;
+  height: 100vh; overflow: hidden;
+  padding: 1.6rem 1.8rem 1.2rem;
+  display: flex; flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: #555; }
+.ico { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.14em; }
+.label { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.more { font-size: 0.88rem; color: #555; padding-top: 0.25rem; }
+.empty { font-size: 1.1rem; color: #555; padding: 0.4rem 0; }
+.chip { display: inline-block; border: 0.12rem solid #000; border-radius: 1rem; padding: 0.05rem 0.7rem; margin: 0 0.4rem 0.35rem 0; font-size: 0.92rem; font-weight: 600; }
+.clamp2 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* header */
+.head { display: flex; align-items: flex-end; flex: 0 0 auto; }
+.head-l { flex: 1 1 auto; min-width: 0; }
+.day { font-size: 3.5rem; font-weight: 800; line-height: 0.95; letter-spacing: -0.02em; white-space: nowrap; }
+.date { font-size: 1.25rem; margin-top: 0.4rem; white-space: nowrap; }
+.head-r { text-align: right; flex: 0 0 auto; padding-left: 1rem; }
+.clock { font-size: 4.4rem; font-weight: 300; line-height: 0.85; letter-spacing: -0.03em; }
+.rule { border: 0; border-top: 0.28rem solid #000; margin: 0.9rem 0 0; flex: 0 0 auto; }
+
+/* regions */
+.full { flex: 0 0 auto; margin-top: 0.9rem; }
+.mid { display: flex; margin-top: 0.9rem; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.col { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.col-main { flex: 1 1 auto; }
+.col-side { flex: 0 0 36%; border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
+.col-side.solo { flex: 1 1 auto; border-left: 0; padding-left: 0; margin-left: 0; }
+.panel { flex: 0 0 auto; min-height: 0; }
+.panel.grow { flex: 1 1 auto; overflow: hidden; }
+.col > .panel + .panel:not(.attach) { border-top: 0.14rem solid #000; padding-top: 0.55rem; margin-top: 0.6rem; }
+.strip { margin-top: 0.8rem; border-top: 0.14rem solid #000; padding-top: 0.2rem; }
+
+.foot { display: flex; justify-content: space-between; font-size: 0.78rem; color: #666; margin-top: auto; padding-top: 0.6rem; flex: 0 0 auto; }
+.foot a { text-decoration: none; margin-left: 0.8rem; }
+.warn { color: #000; font-weight: 700; }
+.offline #updated:after { content: " · offline"; font-weight: 700; color: #000; }
+
+/* integration CSS */
+{{ css|safe }}
+</style>
+</head>
+<body>
+{%- from "macros.html" import icon_defs %}
+<svg width="0" height="0" style="position:absolute">{{ icon_defs() }}</svg>
+{%- macro panel(p) %}<div class="panel{% if p.grow %} grow{% endif %}{% if p.attach %} attach{% endif %}" data-panel="{{ p.id }}">{{ p.html|safe }}</div>{% endmacro %}
+
+<header class="head">
+  <div class="head-l">
+    <div class="day">{{ v.weekday }}</div>
+    <div class="date">{{ v.date }}{% if v.place %}<span class="muted"> · {{ v.place }}</span>{% endif %}</div>
+  </div>
+  <div class="head-r">
+    <div class="clock num" id="clock">{{ v.time_str }}</div>
+    {%- for p in v.regions.header %}{{ p.html|safe }}{% endfor %}
+  </div>
+</header>
+<hr class="rule">
+
+{%- for region in ["hero", "timeline"] %}{% for p in v.regions[region] %}
+<section class="full region-{{ region }}">{{ panel(p) }}</section>
+{%- endfor %}{% endfor %}
+
+{%- if v.regions.main or v.regions.side %}
+<section class="mid">
+  {%- if v.regions.main %}
+  <div class="col col-main">{% for p in v.regions.main %}{{ panel(p) }}{% endfor %}</div>
+  {%- endif %}
+  {%- if v.regions.side %}
+  <div class="col col-side{% if not v.regions.main %} solo{% endif %}">{% for p in v.regions.side %}{{ panel(p) }}{% endfor %}</div>
+  {%- endif %}
+</section>
+{%- endif %}
+
+{%- for p in v.regions.strip %}
+<section class="full strip">{{ panel(p) }}</section>
+{%- endfor %}
+
+<footer class="foot">
+  <span>{% if v.demo %}<span class="warn">Demo data</span>{% if v.warnings %} · {% endif %}{% endif %}{% for w in v.warnings %}<span class="warn">{{ w }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</span>
+  <span><span class="num" id="updated">updated {{ v.time_str }}</span><a href="/settings">Settings</a></span>
+</footer>
+
+<script>
+/* ES5 only: the Note 3's Android 9 WebView may be old.
+   Generic behaviours panels can opt into with attributes:
+     data-until="<epoch>" data-mode="in|left|for"   → "in 12 min", "5 min left"
+     data-ago="<epoch>"                              → "12m", "3h", "2d"
+     data-bar-start/-end="<epoch>" + child .nowmark   → positioned at the current time
+     .panel.grow with rows class="fit"               → rows that don't fit are hidden,
+                                                       counted in the panel's [data-more] */
+(function () {
+  var VERSION = "{{ v.version }}";
+  var NEXT_CHANGE = {{ v.next_change_epoch }} * 1000;
+  var POLL = {{ v.poll_seconds }} * 1000;
+  var H24 = {{ "true" if v.clock_24h else "false" }};
+  var OFFSET = {{ v.utc_offset }} * 1000;
+  var SERVER_NOW = {{ v.now_epoch }} * 1000;
+  // Trust the server's clock over the tablet's.
+  var skew = SERVER_NOW - new Date().getTime();
+  var query = window.location.search || "";
+  var frozen = query.indexOf("at=") >= 0; // preview mode: don't tick or reload
+  var loadedAt = new Date().getTime();
+
+  function now() { return frozen ? SERVER_NOW : new Date().getTime() + skew; }
+
+  function fmtClock(ms) {
+    var d = new Date(ms + OFFSET), h = d.getUTCHours(), m = d.getUTCMinutes();
+    var mm = (m < 10 ? "0" : "") + m;
+    if (H24) return (h < 10 ? "0" : "") + h + ":" + mm;
+    return ((h + 11) % 12 + 1) + ":" + mm;
+  }
+
+  function fmtSpan(mins) {
+    if (mins < 60) return mins + " min";
+    var h = Math.floor(mins / 60), m = mins % 60;
+    return m ? h + "h " + m + "m" : h + "h";
+  }
+
+  function fmtAgo(mins) {
+    if (mins < 1) return "now";
+    if (mins < 60) return mins + "m";
+    if (mins < 48 * 60) return Math.floor(mins / 60) + "h";
+    return Math.floor(mins / 1440) + "d";
+  }
+
+  function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+  function all(sel) { return document.querySelectorAll(sel); }
+
+  function tick() {
+    var t = now(), i, el;
+    setText(document.getElementById("clock"), fmtClock(t));
+
+    var els = all("[data-until]");
+    for (i = 0; i < els.length; i++) {
+      el = els[i];
+      var mins = Math.ceil((parseInt(el.getAttribute("data-until"), 10) * 1000 - t) / 60000);
+      var mode = el.getAttribute("data-mode");
+      var s;
+      if (mins <= 0) s = mode === "left" ? "ending" : "now";
+      else if (mode === "left") s = fmtSpan(mins) + " left";
+      else if (mode === "for") s = "for " + fmtSpan(mins);
+      else s = "in " + fmtSpan(mins);
+      setText(el, s);
+    }
+
+    els = all("[data-ago]");
+    for (i = 0; i < els.length; i++) {
+      el = els[i];
+      setText(el, fmtAgo(Math.floor((t - parseInt(el.getAttribute("data-ago"), 10) * 1000) / 60000)));
+    }
+
+    els = all("[data-bar-start]");
+    for (i = 0; i < els.length; i++) {
+      el = els[i];
+      var mark = el.querySelector(".nowmark");
+      if (!mark) continue;
+      var bs = parseInt(el.getAttribute("data-bar-start"), 10) * 1000, be = parseInt(el.getAttribute("data-bar-end"), 10) * 1000;
+      if (t >= bs && t <= be) {
+        var left = ((t - bs) / (be - bs) * 100).toFixed(1) + "%";
+        if (mark.style.left !== left) mark.style.left = left;
+        mark.style.display = "block";
+      } else {
+        mark.style.display = "none";
+      }
+    }
+
+    if (!frozen && t >= NEXT_CHANGE + 1500) window.location.reload();
+  }
+
+  // Hide rows that don't fully fit rather than clipping them mid-line.
+  function fit(container) {
+    var limit = container.getBoundingClientRect().bottom;
+    var more = container.querySelector("[data-more]");
+    var rows = container.querySelectorAll(".fit"), hidden = 0, i;
+    if (!rows.length) return;
+    if (more) {
+      more.textContent = "+0 more"; // measure with real text in it
+      more.style.display = "";
+      limit -= more.getBoundingClientRect().height + 2;
+    }
+    for (i = 0; i < rows.length; i++) {
+      // Always keep the first row: better slightly clipped than an empty panel.
+      if (i > 0 && (hidden || rows[i].getBoundingClientRect().bottom > limit)) { rows[i].style.display = "none"; hidden++; }
+    }
+    if (more) {
+      var n = parseInt(more.getAttribute("data-more") || "0", 10) + hidden;
+      more.textContent = "+" + n + " " + (more.getAttribute("data-suffix") || "more");
+      more.style.display = n ? "" : "none";
+    }
+  }
+
+  function poll() {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "/api/version" + query + (query ? "&" : "?") + "_=" + new Date().getTime(), true);
+    xhr.timeout = 15000;
+    xhr.onload = function () {
+      document.body.className = "";
+      if (xhr.status !== 200) return;
+      try {
+        if (JSON.parse(xhr.responseText).version !== VERSION) window.location.reload();
+      } catch (e) {}
+    };
+    xhr.onerror = xhr.ontimeout = function () { document.body.className = "offline"; };
+    xhr.send();
+  }
+
+  var grows = all(".panel.grow");
+  for (var g = 0; g < grows.length; g++) fit(grows[g]);
+  tick();
+  // Align updates to the minute and only touch text that changed, so the
+  // e-ink panel does small partial refreshes.
+  setTimeout(function () { tick(); setInterval(tick, 60000); }, 60000 - (now() % 60000) + 200);
+  if (!frozen) setInterval(poll, POLL);
+  // A full reload every 6h clears e-ink ghosting.
+  if (!frozen) setInterval(function () { if (new Date().getTime() - loadedAt > 6 * 3600000) window.location.reload(); }, 600000);
+})();
+</script>
+</body>
+</html>

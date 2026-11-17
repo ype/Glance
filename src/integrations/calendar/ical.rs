@@ -5,6 +5,8 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+
+pub use crate::core::time::localize;
 use chrono_tz::Tz;
 use rrule::{RRule, RRuleSet, Unvalidated};
 use serde::Serialize;
@@ -230,17 +232,6 @@ pub fn resolve_tzid(tzid: &str) -> Option<Tz> {
         _ => return None,
     };
     iana.parse().ok()
-}
-
-/// Local wall time → instant, tolerating DST gaps/overlaps.
-pub fn localize(tz: &Tz, ndt: NaiveDateTime) -> DateTime<Tz> {
-    tz.from_local_datetime(&ndt)
-        .earliest()
-        .or_else(|| {
-            tz.from_local_datetime(&(ndt + Duration::hours(1)))
-                .earliest()
-        })
-        .unwrap_or_else(|| tz.from_utc_datetime(&ndt))
 }
 
 #[derive(Debug, Clone, Copy)]

@@ -1,139 +1,212 @@
 # daily-dashboard
 
-A single-page "whole day at a glance" dashboard, built for an e-ink tablet on
-the wall or desk: an old **Onyx Boox Note 3** in my case.
+A single-page "whole day at a glance" dashboard for an e-ink tablet on the wall
+or desk. It's built for an old **Onyx Boox Note 3**, and runs as an app
+directly on it.
 
 ![Dashboard at Boox Note 3 resolution](docs/screenshot.png)
 
-What's on it, top to bottom:
+From top to bottom: date, clock and weather; **now / next**; the shape of your
+day as a bar with a "you are here" marker; today's agenda; to-dos; tomorrow;
+and an hourly forecast. Each part is a panel from an **integration**, and you
+choose which panels go where. Adding a new integration (Gmail, Bluesky,
+stocks…) takes one Rust file and a template.
 
-- **Day, date, clock, current weather** (high/low, rain chance, sunset)
-- **Now / Next**: what you're in and how long is left, what's next and how
-  soon, or "Free"
-- **Shape of the day**: a bar from morning to night with your busy blocks and
-  a "you are here" marker, plus a summary ("6 events · 5h booked · free from 16:00")
-- **Today's agenda**: all-day events as chips; timed events listed (finished
-  events collapse into "+N earlier")
-- **To do** from a markdown checklist, and a **tomorrow** preview
-- **Hourly forecast** for the rest of the day
+## Two ways to run it
 
-## How it works
+**A. As an app on the tablet (recommended).** The APK contains the whole
+dashboard: a small Rust server plus a fullscreen, always-on view of it. No
+other computer is needed.
 
-A small Rust server fetches your calendars (private iCal URLs, so no OAuth)
-and weather (Open-Meteo, no API key), and serves one HTML page. The tablet
-just shows that page in a fullscreen browser.
+**B. As a server on your network** (a Pi, NAS or home server), with any
+tablet's browser pointed at it. This is handy if you want to drive several
+screens.
 
-The page is built for e-ink:
+Both run the same code and use the same config.
 
-- Black on white, a few greys, thick strokes, no animation.
-- **It redraws only when something changes.** The page checks
-  `/api/version` every `poll_seconds`. The version is a hash of everything on
-  screen except the ticking clock, so a full reload (with its e-ink flash)
-  only happens when your data changes or an event starts or ends. The clock
-  and "in 12 min" countdowns update in place once a minute.
-- Uses the server's clock, so a drifting tablet clock doesn't matter.
-- If a calendar or the weather can't be fetched, the last good data stays
-  on screen and a small note appears in the footer.
-- Written in ES5 JavaScript with conservative CSS, so the Note 3's old
-  Android 9 WebView can run it.
+---
 
-## Quick start
+## A. Install on the Boox Note 3
+
+1. **Get the APK.** Download `daily-dashboard.apk` from the latest
+   [GitHub Release](../../releases), or from the *daily-dashboard-apk* artifact
+   of a CI run. You can also build it yourself (see below).
+2. **Install it.** Copy the APK to the Boox over USB, or open its download
+   link in the Boox browser. Tap it and allow installing from that source
+   when asked.
+3. **Open *Daily Dashboard*.** It starts with demo data, so you can see the
+   layout straight away.
+4. **Set it up.** Tap **Settings** at the bottom right. The page shows an
+   address like `http://192.168.1.23:8080/settings?token=…`. Open it on your
+   laptop: editing is much easier there than on e-ink. Add your calendar
+   links and location, remove `demo: true`, and press **Save**. The tablet
+   updates immediately.
+5. **Make the Boox behave like a wall display:**
+   - Settings → Power: set *Auto sleep* and *Power off* to **Never**, and
+     keep it on a charger.
+   - E-Ink Center → App optimization → *Daily Dashboard*: **Normal/HD**
+     refresh mode gives the sharpest text. Turn on periodic full refresh if
+     ghosting builds up. The page also does a full redraw every 6 hours.
+   - Turn the front light off. The page is black on white.
+
+The app keeps the screen on, hides the system bars, and reopens itself after
+a reboot. Back returns from Settings to the dashboard.
+
+Your config lives in the app's private storage. Uninstalling the app deletes
+it, so keep a copy of anything you've typed in.
+
+## B. Run as a server
 
 ```sh
-cargo run --release -- --demo          # sample data → http://localhost:8080
+cargo run --release -- --demo                          # sample data on http://localhost:8080
+cargo run --release -- init --timezone Europe/London   # writes config.yaml
+cargo run --release                                    # serves your config
 ```
 
-With your own data:
+Or use Docker (`/data` must contain `config.yaml`):
 
 ```sh
-cp config.example.yaml config.yaml     # then edit: timezone, location, calendars
-cp tasks.example.md tasks.md           # optional
-cargo run --release                    # serves on 0.0.0.0:8080
+docker build -t daily-dashboard .
+docker run -d --restart unless-stopped -p 8080:8080 -v "$PWD:/data" daily-dashboard
 ```
 
-Other commands:
+There's also a systemd unit in [`deploy/`](deploy/daily-dashboard.service).
+Point the tablet's browser, or a kiosk browser like Fully Kiosk, at
+`http://<server>:8080/?token=<your token>`.
 
-```sh
-daily-dashboard render out.html                     # fetch once, write the page to a file
-daily-dashboard --demo render out.html --at 2026-11-17T10:40
+Other commands: `daily-dashboard integrations` lists the integrations with
+example config. `daily-dashboard render out.html --at 2026-11-17T10:40` writes
+the page for a given time. `/api/view` returns the page's data as JSON.
+
+---
+
+## Configuration
+
+Everything is in one YAML file. See [`config.example.yaml`](config.example.yaml).
+On the tablet you edit it on the Settings page, which checks it before saving:
+a broken config is never applied.
+
+```yaml
+timezone: Europe/London
+place: London
+token: some-long-random-string      # needed by other machines (once; then a cookie)
+
+layout:                             # <integration id>.<panel>
+  header: [weather.now]
+  hero: [calendar.focus]
+  timeline: [calendar.daybar]
+  main: [calendar.agenda]
+  side: [tasks.list, calendar.tomorrow, weather.tomorrow]
+  strip: [weather.hourly]
+
+integrations:
+  - type: calendar
+    feeds:
+      - name: Personal
+        url: https://calendar.google.com/calendar/ical/.../basic.ics
+  - type: weather
+    latitude: 51.5072
+    longitude: -0.1276
+  - type: tasks
+    items: ["! Pinned", "Something else"]
 ```
 
-Add `?at=2026-11-17T10:40` to the page URL to preview a given time of day.
-`/api/view` returns the data behind the page as JSON.
+### Integrations
 
-### Calendar URLs
+| type | panels | notes |
+|---|---|---|
+| `calendar` | `focus`, `daybar`, `agenda`, `tomorrow` | Private iCal links (no OAuth). Handles recurring events, exceptions, moved instances, all-day and multi-day events, DST, and Outlook's timezone names; merges duplicates across calendars. If one feed fails, the others keep working. |
+| `weather` | `now`, `hourly`, `tomorrow` | Open-Meteo, no API key. |
+| `tasks` | `list` | `items:` in the config, or a markdown checklist `file:` (`- [ ] todo`, `- [ ] ! pinned`). |
+| `bluesky` | `feed` | Recent posts from `accounts:` or a `feed:`. Uses the public API, no login. |
 
-Each calendar needs its private iCal (`.ics`) address:
+Where to find your calendar's iCal link:
 
 | Provider | Where |
 |---|---|
 | Google | Calendar settings → pick the calendar → *Integrate calendar* → **Secret address in iCal format** |
 | Outlook / M365 | Settings → Calendar → Shared calendars → **Publish a calendar** → ICS link |
-| iCloud | Calendar app → share icon on the calendar → **Public Calendar** (a `webcal://` link works) |
-| Fastmail / Proton | Calendar settings → share / export → iCal link |
+| iCloud | Calendar app → share icon → **Public Calendar** (`webcal://` works) |
 
-These URLs are secrets. `config.yaml` is gitignored, and you can write
-`url: ${WORK_ICS}` to read a URL from an environment variable. URLs are never
-written to logs.
+The same `type` can be used more than once: give each an `id:` and refer to
+its panels as `<id>.<panel>`.
 
-Recurring events, exceptions, moved instances, all-day and multi-day events,
-and Outlook's Windows timezone names are all handled. If the same meeting
-appears in two calendars, it's shown once.
+### Security
 
-### Tasks
+The config holds secrets: calendar links are effectively passwords.
 
-Point `tasks.file` at any markdown file: `- [ ] open`, `- [x] done` (hidden),
-`- [ ] ! pinned`. It's re-read on every request, so syncing it with
-Syncthing, Dropbox or an Obsidian vault on the server shows edits on the next
-refresh.
+- Requests from the device itself are always allowed.
+- If `token:` is set, other machines need `?token=…` once; after that a
+  cookie is used. The app generates a token on first run.
+- Without a token, other machines can see the dashboard but never the
+  settings page.
+- The settings form rejects cross-site submissions. URLs are never written
+  to logs, and fetch errors have URLs stripped.
 
-## Running it
+## Adding an integration
 
-Run it on any always-on machine on your network: a Raspberry Pi, a NAS, or a
-home server.
+See **[docs/integrations.md](docs/integrations.md)**. In short:
 
-**Binary + systemd** (e.g. on a Pi; build natively there with `cargo build --release`):
-see [`deploy/daily-dashboard.service`](deploy/daily-dashboard.service).
+1. Write `src/integrations/<name>.rs`: a config struct, a `fetch()` that
+   returns your data, and a `panels()` that turns data into panels.
+2. Add `templates/panels/<name>/<panel>.html`.
+3. Add one line to `src/integrations/mod.rs`.
 
-**Docker:**
+The framework handles scheduling, retries, keeping the last good data,
+"offline" warnings, demo mode, the settings page, and redrawing the e-ink
+screen only when something changes. The guide includes recipes for a stock
+ticker and Gmail. [`bluesky.rs`](src/integrations/bluesky.rs) is a complete,
+commented example that calls a real API.
 
-```sh
-docker build -t daily-dashboard .
-docker run -d --restart unless-stopped -p 8080:8080 \
-  -v "$PWD:/data" -e TZ=Europe/London daily-dashboard
+## How it works
+
+```
+src/core/            framework
+  source.rs          the Source trait integrations implement; caching and failure handling
+  app.rs             builds integrations from config, refresh loops, page assembly, hot reload
+  server.rs          routes, access control, settings page
+  config.rs, http.rs, time.rs, logs.rs, starter.rs
+src/integrations/    calendar/, weather.rs, tasks.rs, bluesky.rs, mod.rs (registry)
+src/android.rs       JNI entry point used by the app
+templates/           page.html (shell + client JS), settings.html, macros.html (icons),
+                     panels/<integration>/*.html + style.css
+android/             the Android app (Java): fullscreen WebView + boot receiver
 ```
 
-(`/data` must contain `config.yaml` and, optionally, `tasks.md`.)
+The page is built for e-ink:
 
-## Setting up the Boox Note 3
+- **It redraws only when something changes.** The page checks
+  `/api/version` every `poll_seconds`. The version is a hash of all panel
+  data, so it changes only when your data does. Panels can also schedule a
+  redraw, for example when a meeting ends. The clock and countdowns tick in
+  place, client-side.
+- It uses the server's clock, so a drifting tablet clock doesn't matter.
+- If a source can't be fetched, the last good data stays on screen and a
+  small note appears in the footer.
+- The JavaScript is ES5 and the CSS is conservative, so the Note 3's
+  Android 9 WebView can run it.
+- HTTPS uses rustls with bundled root certificates, so it doesn't depend on
+  the tablet's 2019-era system certificate store.
 
-1. **Keep it awake.** Settings → Power: set *Auto sleep* and *Power off* to
-   **Never**. Keep it on a charger, since it never sleeps.
-2. **Install a kiosk browser.** I recommend
-   [Fully Kiosk Browser](https://www.fully-kiosk.com/) (from Google Play or
-   as an APK). Set *Start URL* to `http://<server-ip>:8080`, and turn on
-   *Keep screen on*, *Fullscreen*, *Hide status/navigation bar* and *Launch
-   on boot*. The built-in NeoBrowser also works, but it doesn't run fullscreen.
-3. **Tune the e-ink mode** for that app (long-press the app icon, or use E-Ink
-   Center → App optimization): **Normal / HD** refresh mode gives the
-   sharpest text. Turn on *full refresh every N pages* if ghosting builds up.
-   The page also does a full reload every 6 hours.
-4. **Disable the front light**. The page is black on white, so ambient light
-   is enough.
-5. Stand it in portrait. The layout scales with the screen width, so other
-   portrait tablets work too.
-
-## Development
+## Building
 
 ```sh
-cargo test             # iCal parsing/recurrence, view logic, config, weather parsing
+cargo test                      # unit tests, plus full-page renders of every panel
 cargo clippy --all-targets
+android/hosttest/run.sh         # calls the app's JNI entry point from a desktop JVM
 ```
 
-`docs/screenshot.js` renders the page at the Note 3's 1404×1872 resolution
-with Playwright.
+The APK needs the Android SDK and NDK, plus:
 
-Code map: `src/ical.rs` (iCal parsing and recurrence expansion), `src/weather.rs`,
-`src/tasks.rs`, `src/view.rs` (decides what's on screen and when it changes),
-`src/server.rs` (HTTP and background refresh), `templates/dashboard.html`
-(layout, icons, client-side clock).
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi
+cargo install cargo-ndk
+cd android && ANDROID_NDK_HOME=/path/to/ndk ./gradlew assembleRelease
+# → android/app/build/outputs/apk/release/app-release.apk
+```
+
+Gradle cross-compiles the Rust library first. CI (`.github/workflows/ci.yml`)
+does all of this on every push. Pushing a `v*` tag attaches the APK to a
+GitHub Release.
+
+`docs/screenshot.js` renders the page at the Note 3's 1404×1872 resolution.

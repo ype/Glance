@@ -1,0 +1,11 @@
+{%- from "macros.html" import icon %}
+<div class="label">{{ p.title }}</div>
+{%- for post in p.posts %}
+<div class="bs fit">
+  <div class="bs-head ellipsis"><b>{{ post.author }}</b> <span class="muted">@{{ post.handle }} · <span data-ago="{{ post.created_epoch }}"></span></span>{% if post.reposted_by %} <span class="muted">{{ icon("repost") }} {{ post.reposted_by }}</span>{% endif %}</div>
+  <div class="bs-text clamp3">{{ post.text }}</div>
+</div>
+{%- else %}
+<div class="empty">No posts.</div>
+{%- endfor %}
+<div class="more" data-more="0" style="display:none"></div>

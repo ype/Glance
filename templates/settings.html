@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard settings</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: "Roboto", "Helvetica Neue", Arial, sans-serif; color: #000; background: #fff; margin: 0 auto; padding: 1.2rem; max-width: 60rem; font-size: 17px; line-height: 1.45; }
+h1 { font-size: 1.7rem; margin: 0 0 0.2rem; }
+h2 { font-size: 1.15rem; margin: 1.8rem 0 0.5rem; border-bottom: 3px solid #000; padding-bottom: 0.2rem; }
+a { color: #000; }
+.top { display: flex; justify-content: space-between; align-items: baseline; }
+.btn { display: inline-block; font: inherit; font-weight: 700; background: #000; color: #fff; border: 0; border-radius: 6px; padding: 0.6rem 1.4rem; text-decoration: none; }
+.btn.light { background: #fff; color: #000; border: 2px solid #000; }
+textarea { width: 100%; height: 34rem; font: 14px/1.4 "Roboto Mono", Menlo, Consolas, monospace; border: 2px solid #000; border-radius: 6px; padding: 0.7rem; }
+.msg { border: 3px solid #000; border-radius: 6px; padding: 0.7rem 0.9rem; margin: 1rem 0; }
+.msg.err { white-space: pre-wrap; font-family: Menlo, Consolas, monospace; font-size: 14px; }
+.box { background: #f2f2f2; border-radius: 6px; padding: 0.7rem 0.9rem; margin: 0.6rem 0; }
+code, pre { font-family: "Roboto Mono", Menlo, Consolas, monospace; font-size: 14px; }
+pre { background: #f2f2f2; border-radius: 6px; padding: 0.6rem 0.8rem; overflow-x: auto; margin: 0.3rem 0 0; }
+table { border-collapse: collapse; width: 100%; }
+td, th { text-align: left; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid #bbb; vertical-align: top; }
+.log { font-size: 12px; max-height: 22rem; overflow: auto; white-space: pre-wrap; }
+details { margin: 0.4rem 0; }
+summary { cursor: pointer; font-weight: 700; }
+.muted { color: #555; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Settings</h1>
+  <a class="btn light" href="/">Back to dashboard</a>
+</div>
+
+{%- if saved %}<div class="msg">Saved. The dashboard has reloaded with the new settings.</div>{% endif %}
+{%- if error %}<div class="msg err">Not saved — please fix this:
+
+{{ error }}</div>{% endif %}
+{%- if demo %}<div class="msg">The dashboard is showing <b>demo data</b>. Set up your integrations below, then remove the line <code>demo: true</code>.</div>{% endif %}
+
+{%- if remote_url %}
+<div class="box">
+  <b>Edit from your computer:</b> typing is much easier on a laptop. Open
+  <code>{{ remote_url }}</code> in a browser on the same network.
+  {%- if not has_token %}<br><span class="muted">Add a <code>token:</code> line to allow editing settings remotely.</span>{% endif %}
+</div>
+{%- endif %}
+
+<h2>Configuration</h2>
+<form method="post" action="/settings">
+  <textarea name="config" spellcheck="false" autocapitalize="off" autocomplete="off">{{ config_text }}</textarea>
+  <p>{% if can_save %}<button class="btn" type="submit">Save</button> <span class="muted">Checked before saving; a broken config is never applied.</span>{% else %}<span class="muted">Read-only: no config file.</span>{% endif %}</p>
+</form>
+
+<h2>Status</h2>
+<table>
+  <tr><th>Integration</th><th>Type</th><th>Last update</th><th>Problem</th></tr>
+  {%- for s in statuses %}
+  <tr><td>{{ s.id }}</td><td>{{ s.kind }}</td><td>{{ s.last_ok or "—" }}</td><td>{{ s.error or "" }}</td></tr>
+  {%- else %}
+  <tr><td colspan="4" class="muted">No integrations configured.</td></tr>
+  {%- endfor %}
+</table>
+
+<h2>Available integrations</h2>
+<p class="muted">Add an entry under <code>integrations:</code>, then place its panels in <code>layout:</code> as <code>&lt;id&gt;.&lt;panel&gt;</code>.</p>
+{%- for i in integrations %}
+<details>
+  <summary>{{ i.kind }}</summary>
+  <div>{{ i.description }}</div>
+  <pre>{{ i.example }}</pre>
+</details>
+{%- endfor %}
+
+<h2>Recent log</h2>
+<div class="box log">{% for l in logs %}{{ l }}
+{% else %}(empty){% endfor %}</div>
+</body>
+</html>

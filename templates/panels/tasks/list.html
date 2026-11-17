@@ -1,0 +1,9 @@
+<div class="label">{{ p.title }}</div>
+<div class="tasks">
+{%- for t in p.tasks %}
+  <div class="task fit{% if t.important %} imp{% endif %}"><div class="box"></div><div class="task-t clamp2">{{ t.text }}</div></div>
+{%- else %}
+  <div class="empty">All clear.</div>
+{%- endfor %}
+  <div class="more" data-more="0" style="display:none"></div>
+</div>

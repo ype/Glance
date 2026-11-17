@@ -1,11 +1,10 @@
 //! Made-up but realistic data, for previewing the layout without any config.
 
-use chrono::{DateTime, Duration, NaiveTime, Timelike};
+use chrono::{DateTime, Duration, NaiveTime};
 use chrono_tz::Tz;
 
-use crate::ical::{Event, localize};
-use crate::tasks::Task;
-use crate::weather::{Day, Hour, Weather};
+use super::Event;
+use crate::core::time::localize;
 
 fn at(day: DateTime<Tz>, h: u32, m: u32) -> DateTime<Tz> {
     localize(
@@ -87,71 +86,4 @@ pub fn events(now: DateTime<Tz>) -> Vec<Event> {
             "",
         ),
     ]
-}
-
-pub fn weather(now: DateTime<Tz>) -> Weather {
-    let base = at(now, 0, 0);
-    let hourly = (0..48)
-        .map(|i| {
-            let t = base + Duration::hours(i);
-            let h = t.hour() as f64;
-            let temp =
-                6.0 + 5.0 * (-((h - 14.0) / 5.0).powi(2)).exp() - if i >= 24 { 1.5 } else { 0.0 };
-            let rainy = (15..19).contains(&t.hour()) && i < 24;
-            Hour {
-                time: t,
-                temp,
-                precip_prob: if rainy {
-                    70
-                } else if t.hour() > 12 && i < 24 {
-                    20
-                } else {
-                    0
-                },
-                code: if rainy {
-                    61
-                } else if t.hour() < 11 {
-                    2
-                } else {
-                    3
-                },
-                is_day: (7..17).contains(&t.hour()),
-            }
-        })
-        .collect();
-    Weather {
-        temp: 9.4,
-        feels_like: 6.8,
-        code: 2,
-        is_day: (7..17).contains(&now.hour()),
-        wind: 18.0,
-        today: Day {
-            max: 11.2,
-            min: 4.1,
-            precip_prob: 70,
-            code: 61,
-            sunrise: Some(at(now, 7, 21)),
-            sunset: Some(at(now, 16, 6)),
-        },
-        tomorrow: Some(Day {
-            max: 9.0,
-            min: 2.6,
-            precip_prob: 10,
-            code: 2,
-            sunrise: None,
-            sunset: None,
-        }),
-        hourly,
-    }
-}
-
-pub fn tasks() -> Vec<Task> {
-    crate::tasks::parse(
-        "- [ ] ! Book flights for December\n\
-         - [ ] Reply to landlord about boiler\n\
-         - [ ] Send Priya the planning doc draft\n\
-         - [x] Pay council tax\n\
-         - [ ] Order birthday flowers\n\
-         - [ ] Renew car insurance\n",
-    )
 }

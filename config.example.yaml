@@ -1,39 +1,56 @@
-# Copy to config.yaml and edit. config.yaml is gitignored (iCal URLs are secrets).
+# Copy to config.yaml (or run `daily-dashboard init`) and edit.
+# config.yaml is gitignored: iCal URLs and tokens are secrets.
+# On the Android app, edit this on the Settings page instead.
 
 timezone: Europe/London        # IANA name
 clock_24h: true
 units: metric                  # metric | imperial
+place: London                  # shown next to the date
 listen: 0.0.0.0:8080
 
-# The Boox checks for changes this often; the screen only redraws when
-# something actually changed (or an event starts/ends).
+# The display checks for changes this often; it only redraws when something
+# actually changed (or an event starts/ends).
 poll_seconds: 60
 
-# Range of the "shape of the day" bar. Widened automatically for events outside it.
-day_start_hour: 7
-day_end_hour: 22
+# Other machines need ?token=... once. Without a token, settings can only be
+# changed from the device itself.
+# token: change-me-to-something-long
 
-location:
-  name: London
-  latitude: 51.5072
-  longitude: -0.1276
+# demo: true                   # show sample data instead of fetching
 
-# Private iCal URLs:
-#  - Google Calendar: Settings → (calendar) → Integrate calendar → "Secret address in iCal format"
-#  - Outlook / Microsoft 365: Settings → Calendar → Shared calendars → Publish a calendar → ICS
-#  - iCloud: Calendar app → share calendar → Public Calendar (webcal:// link works)
-# ${ENV_VARS} are expanded, so you can keep the secret part out of this file.
-calendars:
-  - name: Personal
-    url: https://calendar.google.com/calendar/ical/you%40gmail.com/private-xxxxxxxx/basic.ics
-  - name: Work
-    url: ${WORK_CALENDAR_ICS_URL}
+# Where each panel goes: <integration id>.<panel>. Omitted regions keep these defaults.
+layout:
+  header: [weather.now]
+  hero: [calendar.focus]
+  timeline: [calendar.daybar]
+  main: [calendar.agenda]
+  side: [tasks.list, calendar.tomorrow, weather.tomorrow]
+  strip: [weather.hourly]
 
-# Optional: a markdown checklist. "- [ ] thing" is open, "- [x] thing" is done,
-# "- [ ] ! thing" is pinned to the top. Sync it with Syncthing/Dropbox/Obsidian.
-tasks:
-  file: tasks.md
-  max: 8
+integrations:
+  # Private iCal URLs:
+  #  - Google: Calendar settings → (calendar) → Integrate calendar → "Secret address in iCal format"
+  #  - Outlook / M365: Settings → Calendar → Shared calendars → Publish a calendar → ICS
+  #  - iCloud: Calendar app → share calendar → Public Calendar (webcal:// works)
+  # ${ENV_VARS} are expanded, so secrets can stay out of this file.
+  - type: calendar
+    feeds:
+      - name: Personal
+        url: https://calendar.google.com/calendar/ical/you%40gmail.com/private-xxxxxxxx/basic.ics
+      - name: Work
+        url: ${WORK_CALENDAR_ICS_URL}
+    day_start_hour: 7
+    day_end_hour: 22
 
-calendar_refresh_seconds: 300
-weather_refresh_seconds: 900
+  - type: weather
+    latitude: 51.5072
+    longitude: -0.1276
+
+  - type: tasks
+    file: tasks.md               # "- [ ] open", "- [x] done", "- [ ] ! pinned"
+
+  # Bluesky posts (public, no login). Put `bluesky.feed` in the layout to show it,
+  # e.g.  side: [bluesky.feed, calendar.tomorrow]
+  # - type: bluesky
+  #   accounts: [bsky.app]
+  #   limit: 6

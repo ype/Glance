@@ -1,0 +1,93 @@
+//! Renders the whole page with every integration in demo mode, so a broken
+//! template or layout fails the build instead of the wall display.
+
+use std::path::Path;
+
+use daily_dashboard::core::{app::App, config::Config, starter, time};
+
+fn demo_config(extra: &str) -> Config {
+    let text = starter::starter_config("Europe/London") + extra;
+    Config::parse(&text, Path::new(".")).unwrap()
+}
+
+fn at(app: &App, s: &str) -> chrono::DateTime<chrono_tz::Tz> {
+    time::localize(
+        &app.runtime().tz,
+        chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M").unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn every_panel_renders() {
+    let mut cfg = demo_config("\n  - type: bluesky\n    accounts: [bsky.app]\n");
+    cfg.layout.side.insert(0, "bluesky.feed".into());
+    let app = App::new(cfg, None).unwrap();
+    let now = at(&app, "2026-11-17T10:40");
+    let html = app.html(now).unwrap();
+
+    assert!(
+        !html.contains("failed to render"),
+        "a panel template failed"
+    );
+    for expected in [
+        "Tuesday",                      // header
+        "Design review: onboarding v2", // calendar.focus / agenda
+        "data-bar-start",               // calendar.daybar
+        "Book flights for December",    // tasks.list
+        "Wednesday",                    // calendar.tomorrow
+        "Partly cloudy",                // weather.now
+        "class=\"hours\"",              // weather.hourly
+        "Custom feeds now support",     // bluesky.feed
+        "Demo data",
+    ] {
+        assert!(html.contains(expected), "missing {expected:?}");
+    }
+
+    let page = app.page(now);
+    let placed: Vec<_> = page
+        .regions
+        .values()
+        .flatten()
+        .map(|p| p.id.as_str())
+        .collect();
+    assert_eq!(placed.len(), 9, "{placed:?}");
+    // Redraw when the current meeting ends at 11:00.
+    assert_eq!(
+        page.next_change_epoch,
+        at(&app, "2026-11-17T11:00").timestamp()
+    );
+    // Version ignores the clock.
+    assert_eq!(page.version, app.page(at(&app, "2026-11-17T10:41")).version);
+}
+
+#[tokio::test]
+async fn unknown_integration_is_a_clear_error() {
+    let cfg = Config::parse("integrations:\n  - type: nope\n", Path::new(".")).unwrap();
+    let err = App::new(cfg, None).err().unwrap().to_string();
+    assert!(
+        err.contains("unknown integration type \"nope\"") && err.contains("bluesky"),
+        "{err}"
+    );
+}
+
+#[tokio::test]
+async fn bad_settings_are_rejected_and_not_saved() {
+    let dir = std::env::temp_dir().join(format!("dd-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.yaml");
+    let good = starter::starter_config("UTC");
+    std::fs::write(&path, &good).unwrap();
+    let app = App::new(Config::load(&path).unwrap(), Some(path.clone())).unwrap();
+
+    let err = app
+        .apply_config_text("integrations:\n  - type: weather\n    latitude: oops\n")
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("weather"), "{err:#}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), good);
+
+    let better = good.replace("demo: true", "demo: false");
+    app.apply_config_text(&better).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), better);
+    assert!(!app.runtime().config.demo);
+    std::fs::remove_dir_all(&dir).ok();
+}
