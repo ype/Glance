@@ -91,3 +91,28 @@ async fn bad_settings_are_rejected_and_not_saved() {
     assert!(!app.runtime().config.demo);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[tokio::test]
+async fn layout_supports_rotation() {
+    let app = App::new(demo_config(""), None).unwrap();
+    let html = app.html(at(&app, "2026-11-17T10:40")).unwrap();
+
+    // Both orientations are laid out by CSS, and text is sized by the short edge.
+    assert!(html.contains("@media (orientation: landscape)"));
+    assert!(html.contains("font-size: 2.55vmin"));
+    // The page re-lays itself out when the screen rotates.
+    assert!(html.contains("addEventListener(\"resize\""));
+
+    // An attached panel moves with the one above it (weather.tomorrow under
+    // calendar.tomorrow), so they stay together when the side column goes horizontal.
+    let tomorrow = html.find("data-panel=\"calendar.tomorrow\"").unwrap();
+    let weather = html.find("data-panel=\"weather.tomorrow\"").unwrap();
+    let group_start = html[..tomorrow].rfind("<div class=\"pgroup").unwrap();
+    assert!(
+        !html[group_start + 1..weather].contains("<div class=\"pgroup"),
+        "weather.tomorrow should share calendar.tomorrow's group"
+    );
+
+    // Finished events are hidden first when space is short.
+    assert!(html.contains("class=\"ev fit fit-low past\""));
+}

@@ -52,6 +52,12 @@ Both run the same code and use the same config.
 The app keeps the screen on, hides the system bars, and reopens itself after
 a reboot. Back returns from Settings to the dashboard.
 
+**Portrait or landscape:** the app follows the Boox's rotation (the rotate
+button in the control centre, or the sensor), and respects the rotation lock.
+In landscape, now/next and the day bar sit on the left with to-dos and
+tomorrow side by side under them; the agenda and hourly forecast take the
+right column. Text stays the same size in both orientations.
+
 Your config lives in the app's private storage. Uninstalling the app deletes
 it, so keep a copy of anything you've typed in.
 

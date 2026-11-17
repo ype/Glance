@@ -139,9 +139,12 @@ impl Source for Example {
 
 - **`.grow()`**: takes the remaining height of its column. Mark rows
   `class="fit"`; rows that don't fit are hidden and counted in the
-  panel's `data-more` element ("+3 more").
+  panel's `data-more` element ("+3 more"). Rows that also have `fit-low`
+  (e.g. finished events) are hidden first and counted in a `data-more-low`
+  element ("+2 earlier").
 - **`.attach()`**: sits right under the previous panel without a divider
-  (like `weather.tomorrow` under `calendar.tomorrow`).
+  (like `weather.tomorrow` under `calendar.tomorrow`). The two move as one
+  unit, for example when the side column goes horizontal in landscape.
 - **`.changes_at(Some(t))`**: redraw at time `t` even if no data changed
   (e.g. when the current meeting ends).
 
@@ -153,6 +156,10 @@ impl Source for Example {
   `<span data-until="{{ epoch }}" data-mode="in">`, or
   `<span data-ago="{{ epoch }}">`. `tests/render.rs` checks that the page
   version doesn't change from one minute to the next.
+- **Both orientations.** The page may be portrait or landscape, and a panel
+  can end up in a wide or a narrow column. Size things in `rem` (which scales
+  with the screen's short edge), and use `@media (orientation: landscape)`
+  only for small adjustments.
 - **No I/O in `panels`.** It runs on every render. Do the work in `fetch`.
 - **Black, white and one or two greys.** Thick lines, and nothing smaller than
   `0.78rem`. Shared classes: `label`, `num`, `muted`, `empty`, `more`, `chip`,

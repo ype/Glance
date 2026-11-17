@@ -6,18 +6,19 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Today</title>
 <style>
-/* Designed for a 10.3" e-ink panel (Boox Note 3, 1404×1872 portrait) but
-   sized in vw so it looks identical at any portrait width.
+/* Designed for a 10.3" e-ink panel (Boox Note 3, 1404×1872) in portrait or
+   landscape. Sized in vmin (the short edge), so text keeps the same size
+   when the device rotates and the layout scales to any screen.
    E-ink rules: black on white, few greys, thick strokes, no animation.
    This file holds the page shell; each integration ships its own panel CSS. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { font-size: 2.55vw; background: #fff; }
+html { font-size: 2.55vmin; background: #fff; }
 body {
   font-family: "Roboto", "Helvetica Neue", Arial, sans-serif;
   color: #000; background: #fff;
   height: 100vh; overflow: hidden;
   padding: 1.6rem 1.8rem 1.2rem;
-  display: flex; flex-direction: column;
+  display: grid;
   -webkit-font-smoothing: antialiased;
 }
 a { color: inherit; }
@@ -32,27 +33,73 @@ a { color: inherit; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* header */
-.head { display: flex; align-items: flex-end; flex: 0 0 auto; }
+.head { grid-area: head; display: flex; align-items: flex-end; }
 .head-l { flex: 1 1 auto; min-width: 0; }
 .day { font-size: 3.5rem; font-weight: 800; line-height: 0.95; letter-spacing: -0.02em; white-space: nowrap; }
 .date { font-size: 1.25rem; margin-top: 0.4rem; white-space: nowrap; }
 .head-r { text-align: right; flex: 0 0 auto; padding-left: 1rem; }
 .clock { font-size: 4.4rem; font-weight: 300; line-height: 0.85; letter-spacing: -0.03em; }
-.rule { border: 0; border-top: 0.28rem solid #000; margin: 0.9rem 0 0; flex: 0 0 auto; }
+.rule { grid-area: rule; border: 0; border-top: 0.28rem solid #000; margin: 0.9rem 0 0; }
 
-/* regions */
-.full { flex: 0 0 auto; margin-top: 0.9rem; }
-.mid { display: flex; margin-top: 0.9rem; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+/* regions: a grid with named areas, arranged per orientation */
+body {
+  grid-template-columns: minmax(0, 1fr) 36%;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "head head"
+    "rule rule"
+    "hero hero"
+    "time time"
+    "main side"
+    "strip strip"
+    "foot foot";
+}
+.r-hero { grid-area: hero; margin-top: 0.9rem; }
+.r-timeline { grid-area: time; margin-top: 1rem; }
+.r-main { grid-area: main; margin-top: 0.9rem; }
+.r-side { grid-area: side; margin-top: 0.9rem; border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
+.r-strip { grid-area: strip; margin-top: 0.8rem; border-top: 0.14rem solid #000; padding-top: 0.2rem; }
+/* Only one of main/side in use: it takes the full width. */
+body.no-side { grid-template-areas: "head head" "rule rule" "hero hero" "time time" "main main" "strip strip" "foot foot"; }
+body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time time" "side side" "strip strip" "foot foot"; }
+.no-main .r-side { border-left: 0; padding-left: 0; margin-left: 0; }
+
+@media (orientation: landscape) {
+  /* Left: now/next, day bar, then to-dos & tomorrow. Right: the full-height
+     agenda with the hourly strip under it. */
+  body {
+    grid-template-columns: minmax(0, 1fr) 40%;
+    grid-template-areas:
+      "head head"
+      "rule rule"
+      "hero main"
+      "time main"
+      "side main"
+      "side strip"
+      "foot foot";
+  }
+  .r-side { border-left: 0; padding-left: 0; margin-left: 0; border-top: 0.14rem solid #000; padding-top: 0.55rem; }
+  .r-main, .r-strip { border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
+  /* With only one of main/side, it gets the whole right column. */
+  body.no-side { grid-template-areas: "head head" "rule rule" "hero main" "time main" ". main" "strip main" "foot foot"; }
+  body.no-main { grid-template-areas: "head head" "rule rule" "hero side" "time side" ". side" "strip side" "foot foot"; }
+  .no-side .r-strip, .no-main .r-strip { border-left: 0; padding-left: 0; margin-left: 0; }
+  .no-main .r-side { border-top: 0; padding-top: 0; border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
+  /* The left column is wide but short here: put its groups side by side. */
+  body:not(.no-main) .col.r-side { flex-direction: row; }
+  body:not(.no-main) .col.r-side > .pgroup { flex: 1 1 0; overflow: hidden; }
+  body:not(.no-main) .col.r-side > .pgroup + .pgroup { border-top: 0; padding-top: 0; margin-top: 0; border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
+}
+
+/* A region stacks groups; a group is a panel plus any panels attached to it. */
 .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.col-main { flex: 1 1 auto; }
-.col-side { flex: 0 0 36%; border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
-.col-side.solo { flex: 1 1 auto; border-left: 0; padding-left: 0; margin-left: 0; }
+.pgroup { display: flex; flex-direction: column; flex: 0 0 auto; min-width: 0; min-height: 0; }
+.pgroup.grow { flex: 1 1 auto; overflow: hidden; }
 .panel { flex: 0 0 auto; min-height: 0; }
 .panel.grow { flex: 1 1 auto; overflow: hidden; }
-.col > .panel + .panel:not(.attach) { border-top: 0.14rem solid #000; padding-top: 0.55rem; margin-top: 0.6rem; }
-.strip { margin-top: 0.8rem; border-top: 0.14rem solid #000; padding-top: 0.2rem; }
+.col > .pgroup + .pgroup { border-top: 0.14rem solid #000; padding-top: 0.55rem; margin-top: 0.6rem; }
 
-.foot { display: flex; justify-content: space-between; font-size: 0.78rem; color: #666; margin-top: auto; padding-top: 0.6rem; flex: 0 0 auto; }
+.foot { grid-area: foot; display: flex; justify-content: space-between; font-size: 0.78rem; color: #666; padding-top: 0.6rem; align-self: end; }
 .foot a { text-decoration: none; margin-left: 0.8rem; }
 .warn { color: #000; font-weight: 700; }
 .offline #updated:after { content: " · offline"; font-weight: 700; color: #000; }
@@ -61,10 +108,11 @@ a { color: inherit; }
 {{ css|safe }}
 </style>
 </head>
-<body>
+<body class="{% if not v.regions.side %}no-side {% endif %}{% if not v.regions.main %}no-main{% endif %}">
 {%- from "macros.html" import icon_defs %}
 <svg width="0" height="0" style="position:absolute">{{ icon_defs() }}</svg>
 {%- macro panel(p) %}<div class="panel{% if p.grow %} grow{% endif %}{% if p.attach %} attach{% endif %}" data-panel="{{ p.id }}">{{ p.html|safe }}</div>{% endmacro %}
+{%- macro region(panels) %}{% for p in panels %}{% if loop.first or not p.attach %}{% if not loop.first %}</div>{% endif %}<div class="pgroup{% if p.grow %} grow{% endif %}">{% endif %}{{ panel(p) }}{% endfor %}{% if panels %}</div>{% endif %}{% endmacro %}
 
 <header class="head">
   <div class="head-l">
@@ -78,24 +126,11 @@ a { color: inherit; }
 </header>
 <hr class="rule">
 
-{%- for region in ["hero", "timeline"] %}{% for p in v.regions[region] %}
-<section class="full region-{{ region }}">{{ panel(p) }}</section>
-{%- endfor %}{% endfor %}
-
-{%- if v.regions.main or v.regions.side %}
-<section class="mid">
-  {%- if v.regions.main %}
-  <div class="col col-main">{% for p in v.regions.main %}{{ panel(p) }}{% endfor %}</div>
-  {%- endif %}
-  {%- if v.regions.side %}
-  <div class="col col-side{% if not v.regions.main %} solo{% endif %}">{% for p in v.regions.side %}{{ panel(p) }}{% endfor %}</div>
-  {%- endif %}
-</section>
-{%- endif %}
-
-{%- for p in v.regions.strip %}
-<section class="full strip">{{ panel(p) }}</section>
-{%- endfor %}
+{%- if v.regions.hero %}<section class="r-hero col">{{ region(v.regions.hero) }}</section>{% endif %}
+{%- if v.regions.timeline %}<section class="r-timeline col">{{ region(v.regions.timeline) }}</section>{% endif %}
+{%- if v.regions.main %}<section class="r-main col">{{ region(v.regions.main) }}</section>{% endif %}
+{%- if v.regions.side %}<section class="r-side col">{{ region(v.regions.side) }}</section>{% endif %}
+{%- if v.regions.strip %}<section class="r-strip col">{{ region(v.regions.strip) }}</section>{% endif %}
 
 <footer class="foot">
   <span>{% if v.demo %}<span class="warn">Demo data</span>{% if v.warnings %} · {% endif %}{% endif %}{% for w in v.warnings %}<span class="warn">{{ w }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</span>
@@ -190,25 +225,45 @@ a { color: inherit; }
   }
 
   // Hide rows that don't fully fit rather than clipping them mid-line.
+  // Rows marked class="fit fit-low" (e.g. finished events) go first and are
+  // counted in the panel's [data-more-low] element; then rows are hidden from
+  // the end and counted in [data-more].
+  function counter(el, extra) {
+    if (!el) return;
+    var n = parseInt(el.getAttribute(el.hasAttribute("data-more-low") ? "data-more-low" : "data-more") || "0", 10) + extra;
+    el.textContent = "+" + n + " " + (el.getAttribute("data-suffix") || "more");
+    el.style.display = n ? "" : "none";
+  }
   function fit(container) {
-    var limit = container.getBoundingClientRect().bottom;
-    var more = container.querySelector("[data-more]");
-    var rows = container.querySelectorAll(".fit"), hidden = 0, i;
+    var rows = container.querySelectorAll(".fit"), i;
     if (!rows.length) return;
-    if (more) {
-      more.textContent = "+0 more"; // measure with real text in it
-      more.style.display = "";
-      limit -= more.getBoundingClientRect().height + 2;
+    var more = container.querySelector("[data-more]"), low = container.querySelector("[data-more-low]");
+    var bottom = container.getBoundingClientRect().bottom;
+    // Reserve room for the counters, measured with real text in them.
+    if (more) { more.textContent = "+0 more"; more.style.display = ""; }
+    function last() { for (var j = rows.length - 1; j >= 0; j--) if (rows[j].style.display !== "none") return rows[j]; return null; }
+    function overflows() {
+      var l = last(), limit = bottom - (more ? more.getBoundingClientRect().height + 2 : 0);
+      return l && l.getBoundingClientRect().bottom > limit;
     }
-    for (i = 0; i < rows.length; i++) {
-      // Always keep the first row: better slightly clipped than an empty panel.
-      if (i > 0 && (hidden || rows[i].getBoundingClientRect().bottom > limit)) { rows[i].style.display = "none"; hidden++; }
+    var lowHidden = 0, hidden = 0;
+    var lows = container.querySelectorAll(".fit.fit-low");
+    for (i = 0; i < lows.length && overflows(); i++) {
+      lows[i].style.display = "none"; lowHidden++;
+      if (low) { low.textContent = "+0 earlier"; low.style.display = ""; }
     }
-    if (more) {
-      var n = parseInt(more.getAttribute("data-more") || "0", 10) + hidden;
-      more.textContent = "+" + n + " " + (more.getAttribute("data-suffix") || "more");
-      more.style.display = n ? "" : "none";
+    counter(low, lowHidden);
+    // Then from the end, always keeping one row: better slightly clipped than empty.
+    for (i = rows.length - 1; i > 0 && overflows(); i--) {
+      if (rows[i].style.display === "none") continue;
+      rows[i].style.display = "none"; hidden++;
     }
+    counter(more, hidden);
+  }
+
+  function setOffline(on) {
+    var c = document.body.className.replace(/\s*\boffline\b/g, "");
+    document.body.className = on ? c + " offline" : c;
   }
 
   function poll() {
@@ -216,15 +271,26 @@ a { color: inherit; }
     xhr.open("GET", "/api/version" + query + (query ? "&" : "?") + "_=" + new Date().getTime(), true);
     xhr.timeout = 15000;
     xhr.onload = function () {
-      document.body.className = "";
+      setOffline(false);
       if (xhr.status !== 200) return;
       try {
         if (JSON.parse(xhr.responseText).version !== VERSION) window.location.reload();
       } catch (e) {}
     };
-    xhr.onerror = xhr.ontimeout = function () { document.body.className = "offline"; };
+    xhr.onerror = xhr.ontimeout = function () { setOffline(true); };
     xhr.send();
   }
+
+  // Rotation (or any real resize): redraw from scratch. Row fitting depends
+  // on the layout, and on e-ink a clean full redraw looks best anyway.
+  var size = window.innerWidth + "x" + window.innerHeight, resizeTimer;
+  window.addEventListener("resize", function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      var now = window.innerWidth + "x" + window.innerHeight;
+      if (now !== size) window.location.reload();
+    }, 400);
+  });
 
   var grows = all(".panel.grow");
   for (var g = 0; g < grows.length; g++) fit(grows[g]);

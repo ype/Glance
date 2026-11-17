@@ -9,7 +9,6 @@
 .f-sub .label { margin-bottom: 0.1rem; }
 .f-idle { font-size: 1.7rem; font-weight: 700; }
 /* calendar: day bar */
-.region-timeline { margin-top: 1rem; }
 .bar-outer { position: relative; }
 .bar { position: relative; height: 1.4rem; border: 0.14rem solid #000; border-radius: 0.3rem; overflow: hidden; }
 .blk { position: absolute; top: 0; bottom: 0; background: #000; }

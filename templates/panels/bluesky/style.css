@@ -4,4 +4,4 @@
 .bs-head { font-size: 0.9rem; }
 .bs-text { font-size: 1.02rem; line-height: 1.3; margin-top: 0.12rem; }
 .clamp3 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.col-side .bs-text { -webkit-line-clamp: 2; }
+.r-side .bs-text { -webkit-line-clamp: 2; }

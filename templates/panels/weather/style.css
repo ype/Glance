@@ -12,3 +12,5 @@
 .hr-temp { font-size: 1.2rem; font-weight: 700; }
 .hr-p { font-size: 0.78rem; height: 1em; line-height: 1; margin-top: 0.1rem; }
 .wt { font-size: 0.92rem; margin-top: 0.2rem; }
+/* A narrower strip in landscape: show five hours instead of seven. */
+@media (orientation: landscape) { .r-strip .hr:nth-child(n+6) { display: none; } }

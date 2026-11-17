@@ -2,9 +2,9 @@
 {%- if p.all_day %}
 <div class="chips">{% for t in p.all_day %}<span class="chip">{{ t }}</span>{% endfor %}</div>
 {%- endif %}
-{%- if p.hidden_past %}<div class="more">+{{ p.hidden_past }} earlier</div>{% endif %}
+<div class="more" data-more-low="{{ p.hidden_past }}" data-suffix="earlier"{% if not p.hidden_past %} style="display:none"{% endif %}>+{{ p.hidden_past }} earlier</div>
 {%- for e in p.rows %}
-<div class="ev fit {{ e.state }}">
+<div class="ev fit{% if e.state == "past" %} fit-low{% endif %} {{ e.state }}">
   <div class="ev-time num">{{ e.start_str }}</div>
   <div class="ev-title">{{ e.title }}{% if e.location %}<span class="ev-loc"> · {{ e.location }}</span>{% endif %}</div>
   <div class="ev-dur num">{{ e.duration }}</div>
