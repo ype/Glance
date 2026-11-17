@@ -1,0 +1,39 @@
+# Copy to config.yaml and edit. config.yaml is gitignored (iCal URLs are secrets).
+
+timezone: Europe/London        # IANA name
+clock_24h: true
+units: metric                  # metric | imperial
+listen: 0.0.0.0:8080
+
+# The Boox checks for changes this often; the screen only redraws when
+# something actually changed (or an event starts/ends).
+poll_seconds: 60
+
+# Range of the "shape of the day" bar. Widened automatically for events outside it.
+day_start_hour: 7
+day_end_hour: 22
+
+location:
+  name: London
+  latitude: 51.5072
+  longitude: -0.1276
+
+# Private iCal URLs:
+#  - Google Calendar: Settings → (calendar) → Integrate calendar → "Secret address in iCal format"
+#  - Outlook / Microsoft 365: Settings → Calendar → Shared calendars → Publish a calendar → ICS
+#  - iCloud: Calendar app → share calendar → Public Calendar (webcal:// link works)
+# ${ENV_VARS} are expanded, so you can keep the secret part out of this file.
+calendars:
+  - name: Personal
+    url: https://calendar.google.com/calendar/ical/you%40gmail.com/private-xxxxxxxx/basic.ics
+  - name: Work
+    url: ${WORK_CALENDAR_ICS_URL}
+
+# Optional: a markdown checklist. "- [ ] thing" is open, "- [x] thing" is done,
+# "- [ ] ! thing" is pinned to the top. Sync it with Syncthing/Dropbox/Obsidian.
+tasks:
+  file: tasks.md
+  max: 8
+
+calendar_refresh_seconds: 300
+weather_refresh_seconds: 900
