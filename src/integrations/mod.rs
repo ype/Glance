@@ -5,6 +5,7 @@
 
 pub mod bluesky;
 pub mod calendar;
+pub mod reminders;
 pub mod tasks;
 pub mod weather;
 
@@ -14,5 +15,6 @@ pub static REGISTRY: &[Registration] = &[
     register::<calendar::Calendar>(),
     register::<weather::Weather>(),
     register::<tasks::Tasks>(),
+    register::<reminders::Reminders>(),
     register::<bluesky::Bluesky>(),
 ];

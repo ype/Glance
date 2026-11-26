@@ -45,6 +45,10 @@ integrations:
     latitude: 51.5072
     longitude: -0.1276
 
+  # Apple Reminders from your iPhone: see "iOS Reminders" in the README,
+  # then put reminders.list in the layout (e.g. side: [reminders.list]).
+  # - type: reminders
+
   - type: tasks
     items:
       - "! Set up my calendars on the settings page"

@@ -1,6 +1,6 @@
 [package]
 name = "daily-dashboard"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 
 [lib]
@@ -32,3 +32,7 @@ strip = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 rustls-native-certs = "0.8.5"
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tower = { version = "0.5", features = ["util"] }

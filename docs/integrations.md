@@ -133,6 +133,40 @@ impl Source for Example {
 <div class="more" data-more="0" style="display:none"></div>
 ```
 
+## Pushed data instead of fetching
+
+Some sources can't be fetched: Apple Reminders has no API, for example. Then
+the data comes to the dashboard instead: something on your network POSTs it
+to `/api/push/<id>?token=…`. [`reminders.rs`](../src/integrations/reminders.rs)
+works this way, fed by an iOS Shortcut.
+
+```rust
+impl Source for Example {
+    const PULLS: bool = false;       // don't call fetch() on a schedule
+    const ACCEPTS_PUSH: bool = true; // accept POST /api/push/<id>
+    // …
+    async fn fetch(&self, _ctx: &FetchCtx) -> anyhow::Result<Self::Data> {
+        anyhow::bail!("pushed, not fetched")
+    }
+    fn parse_push(&self, body: &[u8], received: DateTime<Utc>) -> anyhow::Result<Self::Data> {
+        // Parse the request body. An error is returned to the sender and the
+        // previous data stays on screen.
+    }
+}
+```
+
+The framework handles the rest:
+
+- It checks the token: pushes from other machines always need it.
+- It caps request bodies at 256 KB.
+- It saves the last accepted body and replays it at startup, so the data
+  survives restarts.
+- The Settings page shows the full push URL to copy into the sender.
+- Until the first push arrives, the footer says the integration is waiting
+  for data.
+
+An integration can also both fetch *and* accept pushes: keep `PULLS` true.
+
 ## Panel options
 
 `Panel::new(name, template, data)` plus:

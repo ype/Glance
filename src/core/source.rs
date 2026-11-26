@@ -35,6 +35,12 @@ pub trait Source: Sized + Send + Sync + 'static {
     const TEMPLATES: &'static [(&'static str, &'static str)];
     /// Extra CSS for this integration's panels (included once per page).
     const CSS: &'static str = "";
+    /// Whether the framework calls `fetch` on a schedule. Set to false for an
+    /// integration that only receives pushed data.
+    const PULLS: bool = true;
+    /// Whether this integration accepts data pushed to
+    /// `POST /api/push/<id>` (e.g. from an iOS Shortcut). See `parse_push`.
+    const ACCEPTS_PUSH: bool = false;
 
     /// Settings from this integration's block in the config file.
     type Config: DeserializeOwned;
@@ -62,6 +68,14 @@ pub trait Source: Sized + Send + Sync + 'static {
     /// Extra footer warnings derived from the data (e.g. one feed of several failed).
     fn warnings(&self, _data: &Self::Data) -> Vec<String> {
         vec![]
+    }
+
+    /// Turn a pushed request body into data (only if `ACCEPTS_PUSH`). The
+    /// framework saves accepted bodies to disk and replays the last one on
+    /// startup, so pushed data survives restarts. Return an error to reject
+    /// the push; the sender sees the message.
+    fn parse_push(&self, _body: &[u8], _received: DateTime<Utc>) -> anyhow::Result<Self::Data> {
+        anyhow::bail!("{} does not accept pushed data", Self::KIND)
     }
 }
 
@@ -171,6 +185,8 @@ impl Panel {
 pub struct Status {
     pub id: String,
     pub kind: &'static str,
+    /// Accepts `POST /api/push/<id>`.
+    pub push: bool,
     pub last_ok: Option<DateTime<Utc>>,
     pub error: Option<String>,
 }
@@ -183,6 +199,11 @@ pub struct Rendered {
 /// A configured integration, as the framework sees it.
 pub trait Instance: Send + Sync {
     fn id(&self) -> &str;
+    /// Whether to run `refresh` on a schedule.
+    fn pulls(&self) -> bool;
+    fn accepts_push(&self) -> bool;
+    /// Parse and store pushed data. On error, the current data is kept.
+    fn push(&self, body: &[u8], received: DateTime<Utc>) -> anyhow::Result<()>;
     fn refresh_every(&self) -> Duration;
     /// Returns whether the fetch succeeded.
     fn refresh<'a>(&'a self, ctx: &'a FetchCtx) -> BoxFuture<'a, bool>;
@@ -205,6 +226,24 @@ struct Managed<S: Source> {
 impl<S: Source> Instance for Managed<S> {
     fn id(&self) -> &str {
         &self.id
+    }
+
+    fn pulls(&self) -> bool {
+        S::PULLS
+    }
+
+    fn accepts_push(&self) -> bool {
+        S::ACCEPTS_PUSH
+    }
+
+    fn push(&self, body: &[u8], received: DateTime<Utc>) -> anyhow::Result<()> {
+        anyhow::ensure!(S::ACCEPTS_PUSH, "{} does not accept pushed data", self.id);
+        let data = self.source.parse_push(body, received)?;
+        let mut st = self.state.write().unwrap_or_else(|e| e.into_inner());
+        st.data = Some(Arc::new(data));
+        st.last_ok = Some(received);
+        st.error = None;
+        Ok(())
     }
 
     fn refresh_every(&self) -> Duration {
@@ -255,7 +294,15 @@ impl<S: Source> Instance for Managed<S> {
                 warnings.extend(self.source.warnings(d));
                 self.source.panels(d, ctx)
             }
-            None => vec![],
+            None => {
+                if S::ACCEPTS_PUSH && !S::PULLS && error.is_none() {
+                    warnings.push(format!(
+                        "{}: waiting for first sync (see Settings)",
+                        self.id
+                    ));
+                }
+                vec![]
+            }
         };
         Rendered { panels, warnings }
     }
@@ -265,6 +312,7 @@ impl<S: Source> Instance for Managed<S> {
         Status {
             id: self.id.clone(),
             kind: S::KIND,
+            push: S::ACCEPTS_PUSH,
             last_ok: st.last_ok,
             error: st.error.clone(),
         }
@@ -287,6 +335,7 @@ pub struct Registration {
     pub example: &'static str,
     pub templates: &'static [(&'static str, &'static str)],
     pub css: &'static str,
+    pub accepts_push: bool,
     pub build: fn(
         id: String,
         settings: serde_yaml::Value,
@@ -301,6 +350,7 @@ pub const fn register<S: Source>() -> Registration {
         example: S::EXAMPLE,
         templates: S::TEMPLATES,
         css: S::CSS,
+        accepts_push: S::ACCEPTS_PUSH,
         build: build::<S>,
     }
 }

@@ -49,6 +49,12 @@ integrations:
   - type: tasks
     file: tasks.md               # "- [ ] open", "- [x] done", "- [ ] ! pinned"
 
+  # Apple Reminders, sent from your iPhone by a Shortcut. See "iOS Reminders"
+  # in the README; the Settings page shows the URL to paste into the Shortcut.
+  # - type: reminders
+  #   days_ahead: 0
+  #   lists: [Personal]
+
   # Bluesky posts (public, no login). Put `bluesky.feed` in the layout to show it,
   # e.g.  side: [bluesky.feed, calendar.tomorrow]
   # - type: bluesky

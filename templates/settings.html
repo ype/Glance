@@ -25,6 +25,8 @@ td, th { text-align: left; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px s
 details { margin: 0.4rem 0; }
 summary { cursor: pointer; font-weight: 700; }
 .muted { color: #555; }
+td.push { border-bottom: 1px solid #bbb; padding-bottom: 0.6rem; }
+td.push code { word-break: break-all; }
 </style>
 </head>
 <body>
@@ -58,6 +60,9 @@ summary { cursor: pointer; font-weight: 700; }
   <tr><th>Integration</th><th>Type</th><th>Last update</th><th>Problem</th></tr>
   {%- for s in statuses %}
   <tr><td>{{ s.id }}</td><td>{{ s.kind }}</td><td>{{ s.last_ok or "—" }}</td><td>{{ s.error or "" }}</td></tr>
+  {%- if s.push_url %}
+  <tr><td colspan="4" class="push"><span class="muted">Push URL (paste into your Shortcut):</span><br><code>{{ s.push_url }}</code></td></tr>
+  {%- endif %}
   {%- else %}
   <tr><td colspan="4" class="muted">No integrations configured.</td></tr>
   {%- endfor %}

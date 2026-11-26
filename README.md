@@ -125,6 +125,7 @@ integrations:
 | `weather` | `now`, `hourly`, `tomorrow` | Open-Meteo, no API key. |
 | `tasks` | `list` | `items:` in the config, or a markdown checklist `file:` (`- [ ] todo`, `- [ ] ! pinned`). |
 | `bluesky` | `feed` | Recent posts from `accounts:` or a `feed:`. Uses the public API, no login. |
+| `reminders` | `list` | Apple Reminders, sent from your iPhone by a Shortcut. See [iOS Reminders](#ios-reminders). |
 
 Where to find your calendar's iCal link:
 
@@ -137,6 +138,65 @@ Where to find your calendar's iCal link:
 The same `type` can be used more than once: give each an `id:` and refer to
 its panels as `<id>.<panel>`.
 
+### iOS Reminders
+
+Apple has no API for Reminders, and since iOS 13 they no longer sync over
+CalDAV. So instead of the dashboard fetching them, your iPhone **sends** them:
+a Shortcut collects your open reminders and posts them to the dashboard over
+your home Wi-Fi. The last batch is saved on the dashboard, so it survives
+restarts.
+
+**1. Add the integration** on the Settings page, and give it a place in the
+layout. In portrait it reads best with the side column to itself:
+
+```yaml
+layout:
+  side: [reminders.list]
+integrations:
+  - type: reminders
+    days_ahead: 0      # overdue + today; raise to also show the next N days
+    # lists: [Personal, Groceries]   # only these lists (default: all)
+```
+
+Save. Back on Settings, the **Status** table now shows a **Push URL** for
+`reminders`, like `http://192.168.1.23:8080/api/push/reminders?token=…`.
+Copy it. It needs `token:` in the config and `listen: 0.0.0.0:8080`; the app
+sets both on first run.
+
+**2. Make the Shortcut** on your iPhone (Shortcuts app → **+**), named e.g.
+*Send Reminders to Dashboard*:
+
+1. **Find Reminders**: tap *Add Filter* and choose *Is Completed* is *false*.
+   Set *Sort by* to *Due Date*, and turn *Limit* off.
+2. **Repeat with Each** item in *Reminders*.
+3. Inside the repeat, a **Text** action containing the following, typing the
+   `|` characters between the variables:
+   `Repeat Item › Title` `|` `Repeat Item › Due Date` `|` `Repeat Item › List` `|` `Repeat Item › Is Flagged`.
+   Tap the *Due Date* variable and set **Date Format: ISO 8601**, with
+   *Include ISO 8601 Time* on.
+4. After *End Repeat*: **Combine Text** *Repeat Results* with *New Lines*.
+5. **Get Contents of URL**: paste the Push URL. Tap *Show More*, set
+   **Method: POST**, **Request Body: File**, and choose *Combined Text* as
+   the file.
+
+Run it once with ▶. If it shows `ok: reminders updated`, your reminders are
+on the dashboard. If it shows a `rejected:` message, the reason is in it.
+
+**3. Run it automatically** (Shortcuts → **Automation** → **+**). For each
+automation, choose **Run Immediately** and turn off *Notify When Run*:
+
+- **App** → *Reminders* → *Is Closed*: syncs right after you edit a reminder.
+- **Time of Day**, e.g. 7:00 and 12:00: catches reminders that became due.
+- Optional: **Wi-Fi** → your home network: syncs when you get home.
+
+The phone must be on the same network as the dashboard for a sync to work.
+Away from home it simply fails, and the next sync at home catches up. Reserve
+the Boox's IP address in your router so the Push URL keeps working. If the
+phone hasn't synced for a day, the dashboard footer says so.
+
+The same mechanism works for anything else that can make an HTTP request;
+see [docs/integrations.md](docs/integrations.md).
+
 ### Security
 
 The config holds secrets: calendar links are effectively passwords.
@@ -144,6 +204,7 @@ The config holds secrets: calendar links are effectively passwords.
 - Requests from the device itself are always allowed.
 - If `token:` is set, other machines need `?token=…` once; after that a
   cookie is used. The app generates a token on first run.
+- Pushes (`POST /api/push/<id>`) from other machines always need the token.
 - Without a token, other machines can see the dashboard but never the
   settings page.
 - The settings form rejects cross-site submissions. URLs are never written

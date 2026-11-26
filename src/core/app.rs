@@ -159,9 +159,22 @@ impl App {
     /// Start refresh loops and make `rt` current. The previous runtime's
     /// loops stop when it is dropped.
     fn install(&self, mut rt: Runtime) {
+        // Restore the last pushed data, so it survives restarts and reloads.
+        for inst in rt.instances.iter().filter(|i| i.accepts_push()) {
+            let path = push_path(&rt.config, inst.id());
+            if let Ok(body) = std::fs::read(&path) {
+                let received = std::fs::metadata(&path)
+                    .and_then(|m| m.modified())
+                    .map(DateTime::<Utc>::from)
+                    .unwrap_or_else(|_| Utc::now());
+                if let Err(e) = inst.push(&body, received) {
+                    tracing::warn!("{}: stored push data is unreadable: {e:#}", inst.id());
+                }
+            }
+        }
         if !rt.config.demo {
             let ctx = Arc::new(self.fetch_ctx(&rt.config, rt.tz));
-            for inst in &rt.instances {
+            for inst in rt.instances.iter().filter(|i| i.pulls()) {
                 let (inst, ctx) = (inst.clone(), ctx.clone());
                 rt.tasks.push(tokio::spawn(async move {
                     loop {
@@ -178,6 +191,33 @@ impl App {
             }
         }
         *self.runtime.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(rt);
+    }
+
+    /// Accept data pushed to `POST /api/push/<id>`: parse it, show it, and
+    /// save it so it is restored after a restart.
+    pub fn push(&self, id: &str, body: &[u8]) -> Result<(), PushError> {
+        let rt = self.runtime();
+        let inst = rt
+            .instances
+            .iter()
+            .find(|i| i.id() == id)
+            .ok_or(PushError::NotFound)?;
+        if !inst.accepts_push() {
+            return Err(PushError::NotFound);
+        }
+        inst.push(body, Utc::now()).map_err(PushError::Invalid)?;
+        let path = push_path(&rt.config, id);
+        let saved = (|| -> std::io::Result<()> {
+            std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+            let tmp = path.with_extension("tmp");
+            std::fs::write(&tmp, body)?;
+            std::fs::rename(&tmp, &path)
+        })();
+        if let Err(e) = saved {
+            tracing::warn!("{id}: couldn't save pushed data: {e}");
+        }
+        tracing::info!("{id}: received push ({} bytes)", body.len());
+        Ok(())
     }
 
     /// Validate, apply and save new config text (from the settings page).
@@ -325,4 +365,28 @@ fn version_of(p: &Page) -> String {
         .unwrap_or_default()
         .hash(&mut h);
     format!("{:016x}", h.finish())
+}
+
+#[derive(Debug)]
+pub enum PushError {
+    /// No integration with that id accepts pushes.
+    NotFound,
+    /// The integration rejected the body.
+    Invalid(anyhow::Error),
+}
+
+/// Where the last accepted push for an integration is kept. Ids come from
+/// the config and are restricted to safe characters here anyway.
+fn push_path(cfg: &Config, id: &str) -> PathBuf {
+    let safe: String = id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    cfg.base_dir.join("push").join(format!("{safe}.body"))
 }

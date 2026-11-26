@@ -5,17 +5,18 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, Form, Query, Request, State};
+use axum::body::Bytes;
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Form, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Json, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use chrono::NaiveDateTime;
 use chrono_tz::Tz;
 use minijinja::context;
 use serde::Deserialize;
 
-use super::app::{App, registry};
+use super::app::{App, PushError, registry};
 use super::{logs, time};
 
 #[derive(Deserialize)]
@@ -56,6 +57,24 @@ async fn view_json(State(app): State<Arc<App>>, Query(q): Query<AtQuery>) -> Res
 }
 
 // ---------------------------------------------------------------------------
+// Push: data sent to the dashboard (e.g. reminders from an iOS Shortcut)
+
+async fn push(State(app): State<Arc<App>>, Path(id): Path<String>, body: Bytes) -> Response {
+    match app.push(&id, &body) {
+        Ok(()) => (StatusCode::OK, format!("ok: {id} updated\n")).into_response(),
+        Err(PushError::NotFound) => (
+            StatusCode::NOT_FOUND,
+            format!("no integration with id {id:?} accepts pushed data\n"),
+        )
+            .into_response(),
+        Err(PushError::Invalid(e)) => {
+            tracing::warn!("{id}: rejected push: {e:#}");
+            (StatusCode::BAD_REQUEST, format!("rejected: {e:#}\n")).into_response()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Settings
 
 fn settings_page(app: &App, text: Option<String>, error: Option<String>, saved: bool) -> Response {
@@ -66,21 +85,32 @@ fn settings_page(app: &App, text: Option<String>, error: Option<String>, saved: 
             "# Running without a config file (demo). Start with --config to edit here.\n".into()
         }
     });
+    let today = app.now().date_naive();
+    let lan = lan_url(&rt.config.listen);
     let statuses: Vec<_> = app
         .statuses()
         .into_iter()
         .map(|s| {
-            let last = s
-                .last_ok
-                .map(|t| time::fmt_time(t.with_timezone(&rt.tz), rt.config.clock_24h));
-            context! { id => s.id, kind => s.kind, last_ok => last, error => s.error }
+            let last = s.last_ok.map(|t| {
+                let t = t.with_timezone(&rt.tz);
+                let hm = time::fmt_time(t, rt.config.clock_24h);
+                if t.date_naive() == today { hm } else { format!("{} {hm}", t.format("%a %-d %b")) }
+            });
+            // The URL a phone (e.g. an iOS Shortcut) sends data to.
+            let push_url = match (s.push, &lan, &rt.config.token) {
+                (false, _, _) => None,
+                (true, Some(u), Some(t)) => Some(format!("{u}/api/push/{}?token={t}", s.id)),
+                (true, None, _) => Some("Set listen: 0.0.0.0:8080 so your phone can reach this device.".into()),
+                (true, _, None) => Some("Add a token: line to the config to allow pushes from your phone.".into()),
+            };
+            context! { id => s.id, kind => s.kind, last_ok => last, error => s.error, push_url => push_url }
         })
         .collect();
     let integrations: Vec<_> = registry()
         .iter()
         .map(|r| context! { kind => r.kind, description => r.description, example => r.example })
         .collect();
-    let remote_url = lan_url(&rt.config.listen).map(|u| match &rt.config.token {
+    let remote_url = lan.clone().map(|u| match &rt.config.token {
         Some(t) => format!("{u}/settings?token={t}"),
         None => format!("{u}/"),
     });
@@ -179,10 +209,19 @@ async fn guard(
         return next.run(req).await;
     }
     let token = app.runtime().config.token.clone();
-    let settings = req.uri().path().starts_with("/settings");
+    let path = req.uri().path();
+    let settings = path.starts_with("/settings");
+    let push = path.starts_with("/api/push/");
     let Some(token) = token else {
         if settings {
             return (StatusCode::FORBIDDEN, "Settings can only be changed on the device itself. Set `token:` in the config to allow editing from another computer.").into_response();
+        }
+        if push {
+            return (
+                StatusCode::FORBIDDEN,
+                "Pushing data from another device needs a `token:` in the dashboard's config.",
+            )
+                .into_response();
         }
         return next.run(req).await;
     };
@@ -229,6 +268,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/version", get(version))
         .route("/api/view", get(view_json))
         .route("/settings", get(settings_get).post(settings_post))
+        .route(
+            "/api/push/{id}",
+            post(push).layer(DefaultBodyLimit::max(256 * 1024)),
+        )
         .route("/healthz", get(|| async { "ok" }))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)

@@ -1,0 +1,143 @@
+//! Pushing data over HTTP (as the iOS Reminders Shortcut does), through the
+//! real router and access control.
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+use axum::body::Body;
+use axum::extract::connect_info::MockConnectInfo;
+use axum::http::{Request, StatusCode};
+use daily_dashboard::core::{app::App, config::Config, server, time};
+use http_body_util::BodyExt;
+use tower::ServiceExt;
+
+const CONFIG: &str = "timezone: Europe/London
+token: s3cret
+layout:
+  side: [reminders.list]
+integrations:
+  - type: reminders
+  - type: tasks
+    items: [x]
+";
+
+fn temp_dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("dd-push-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn app_in(dir: &Path) -> std::sync::Arc<App> {
+    let path = dir.join("config.yaml");
+    if !path.exists() {
+        std::fs::write(&path, CONFIG).unwrap();
+    }
+    App::new(Config::load(&path).unwrap(), Some(path)).unwrap()
+}
+
+async fn send(app: std::sync::Arc<App>, from: &str, uri: &str, body: &str) -> (StatusCode, String) {
+    let peer: SocketAddr = format!("{from}:50000").parse().unwrap();
+    let router = server::router(app).layer(MockConnectInfo(peer));
+    let req = Request::post(uri)
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let resp = router.oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn html(app: &App) -> String {
+    let now = time::localize(
+        &app.runtime().tz,
+        chrono::NaiveDateTime::parse_from_str("2026-11-26T08:00", "%Y-%m-%dT%H:%M").unwrap(),
+    );
+    app.html(now).unwrap()
+}
+
+#[tokio::test]
+async fn shortcut_push_shows_reminders_and_survives_restart() {
+    let dir = temp_dir("ok");
+    let app = app_in(&dir);
+    // Before the first sync the footer says so.
+    assert!(html(&app).contains("reminders: waiting for first sync"));
+
+    let body =
+        "Call the dentist\t2026-11-26T09:00:00+00:00\tPersonal\tYes\nBuy milk\t\tGroceries\n";
+    let (status, msg) = send(
+        app.clone(),
+        "192.168.1.50",
+        "/api/push/reminders?token=s3cret",
+        body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{msg}");
+
+    let page = html(&app);
+    assert!(page.contains("Call the dentist") && page.contains("Buy milk"));
+    assert!(!page.contains("waiting for first sync"));
+    assert!(dir.join("push/reminders.body").exists());
+
+    // A restart (new App from the same config) restores the last push.
+    drop(app);
+    let app = app_in(&dir);
+    assert!(html(&app).contains("Call the dentist"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
+async fn push_access_control_and_validation() {
+    let dir = temp_dir("guard");
+    let app = app_in(&dir);
+    let body = "Thing\n";
+
+    // From another machine: token required.
+    let (s, _) = send(app.clone(), "192.168.1.50", "/api/push/reminders", body).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = send(
+        app.clone(),
+        "192.168.1.50",
+        "/api/push/reminders?token=wrong",
+        body,
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    // From the device itself: allowed.
+    let (s, _) = send(app.clone(), "127.0.0.1", "/api/push/reminders", body).await;
+    assert_eq!(s, StatusCode::OK);
+
+    // Unknown ids, and integrations that don't take pushes, are 404.
+    let (s, _) = send(app.clone(), "127.0.0.1", "/api/push/nope", body).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = send(app.clone(), "127.0.0.1", "/api/push/tasks", body).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // A bad body is rejected with a reason, and the previous data is kept.
+    let (s, msg) = send(
+        app.clone(),
+        "127.0.0.1",
+        "/api/push/reminders",
+        "[broken json",
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(msg.contains("invalid JSON"), "{msg}");
+    assert!(html(&app).contains("Thing"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
+async fn pushes_need_a_configured_token_from_other_machines() {
+    let dir = temp_dir("notoken");
+    std::fs::write(
+        dir.join("config.yaml"),
+        CONFIG.replace("token: s3cret\n", ""),
+    )
+    .unwrap();
+    let app = app_in(&dir);
+    let (s, msg) = send(app, "192.168.1.50", "/api/push/reminders", "Thing\n").await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    assert!(msg.contains("token"), "{msg}");
+    std::fs::remove_dir_all(&dir).ok();
+}

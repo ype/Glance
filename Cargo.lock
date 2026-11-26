@@ -320,13 +320,14 @@ dependencies = [
 
 [[package]]
 name = "daily-dashboard"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
  "chrono",
  "chrono-tz",
  "clap",
+ "http-body-util",
  "jni",
  "minijinja",
  "rand",
@@ -338,6 +339,7 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "tokio",
+ "tower",
  "tracing",
  "tracing-subscriber",
  "webpki-roots",
