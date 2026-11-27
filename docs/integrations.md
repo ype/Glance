@@ -202,6 +202,11 @@ these together.
   panel's `data-more` element ("+3 more"). Rows that also have `fit-low`
   (e.g. finished events) are hidden first and counted in a `data-more-low`
   element ("+2 earlier").
+- **`.scroll()`** (with `.grow()`): scroll instead of hiding rows. Put the
+  rows in an element with class `scroll-area` so the panel's header stays
+  put, and add an element with `data-scroll-hint` for a "↓ 12 more" line
+  (e-ink scrollbars are often invisible). The scroll position survives
+  redraws, and goes back to the top after 3 minutes untouched.
 - **`.attach()`**: sits right under the previous panel without a divider
   (like `weather.tomorrow` under `calendar.tomorrow`). The two move as one
   unit, for example when the side column goes horizontal in landscape.

@@ -76,6 +76,9 @@ async fn shortcut_push_shows_reminders_and_survives_restart() {
 
     let page = html(&app);
     assert!(page.contains("Call the dentist") && page.contains("Buy milk"));
+    // The list scrolls, with a "↓ N more" hint for e-ink.
+    assert!(page.contains("class=\"panel grow scroll\" data-panel=\"reminders.list\""));
+    assert!(page.contains("scroll-area") && page.contains("data-scroll-hint"));
     assert!(!page.contains("waiting for first sync"));
     assert!(dir.join("push/reminders.body").exists());
 

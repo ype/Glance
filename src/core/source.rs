@@ -194,6 +194,9 @@ pub struct Panel {
     pub grow: bool,
     /// Sit directly under the previous panel, without a divider.
     pub attach: bool,
+    /// Scroll instead of hiding rows that don't fit (only with `grow`). The
+    /// element with class `scroll-area` scrolls; without one, the whole panel.
+    pub scroll: bool,
 }
 
 impl Panel {
@@ -205,6 +208,7 @@ impl Panel {
             next_change: None,
             grow: false,
             attach: false,
+            scroll: false,
         }
     }
     pub fn grow(mut self) -> Self {
@@ -213,6 +217,11 @@ impl Panel {
     }
     pub fn attach(mut self) -> Self {
         self.attach = true;
+        self
+    }
+    /// Make a `grow` panel scrollable; see `Panel::scroll`.
+    pub fn scroll(mut self) -> Self {
+        self.scroll = true;
         self
     }
     pub fn changes_at(mut self, t: Option<DateTime<Tz>>) -> Self {

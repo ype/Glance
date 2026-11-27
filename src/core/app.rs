@@ -66,6 +66,7 @@ pub struct PlacedPanel {
     pub data: serde_json::Value,
     pub grow: bool,
     pub attach: bool,
+    pub scroll: bool,
     /// Rendered HTML (filled in by `App::html`).
     pub html: String,
 }
@@ -311,6 +312,7 @@ impl App {
                         data: p.data,
                         grow: p.grow,
                         attach: p.attach,
+                        scroll: p.scroll && p.grow,
                         html: String::new(),
                     },
                 );

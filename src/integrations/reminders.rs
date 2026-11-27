@@ -49,6 +49,9 @@ pub struct RemindersConfig {
     /// Show each reminder's list name.
     #[serde(default)]
     pub show_lists: bool,
+    /// Scroll through all reminders (true), or show what fits plus "+N more".
+    #[serde(default = "yes")]
+    pub scroll: bool,
     /// Warn in the footer when the phone hasn't synced for this long.
     #[serde(default = "default_stale")]
     pub stale_hours: u64,
@@ -140,7 +143,7 @@ impl Source for Reminders {
     const KIND: &'static str = "reminders";
     const DESCRIPTION: &'static str =
         "Apple Reminders, sent from your iPhone by a Shortcut (see the README). Panel: list.";
-    const EXAMPLE: &'static str = "- type: reminders\n  days_ahead: 0          # also show the next N days\n  # lists: [Personal, Groceries]";
+    const EXAMPLE: &'static str = "- type: reminders\n  days_ahead: 0          # also show the next N days\n  # lists: [Personal, Groceries]\n  # scroll: false        # show what fits + \"+N more\" instead of scrolling";
     const TEMPLATES: &'static [(&'static str, &'static str)] = &[(
         "reminders/list.html",
         include_str!("../../templates/panels/reminders/list.html"),
@@ -347,6 +350,9 @@ impl Source for Reminders {
             .changes_at(next_change)
             .grow(),
         ]
+        .into_iter()
+        .map(|p| if self.cfg.scroll { p.scroll() } else { p })
+        .collect()
     }
 
     fn warnings(&self, data: &RemindersData) -> Vec<String> {
@@ -731,6 +737,20 @@ mod tests {
         src.parse_push(body, Utc::now() + ChronoDuration::days(8))
             .unwrap();
         assert_eq!(src.outbox().unwrap(), "");
+    }
+
+    #[test]
+    fn scrolls_by_default() {
+        let ctx = RenderCtx {
+            now: at(26, 10, 0),
+            clock_24h: true,
+            units: Units::Metric,
+        };
+        let data = |src: &Reminders| src.parse_push(b"A\nB\n", Utc::now()).unwrap();
+        let on = source("{}");
+        assert!(on.panels(&data(&on), &ctx)[0].scroll);
+        let off = source("{scroll: false}");
+        assert!(!off.panels(&data(&off), &ctx)[0].scroll);
     }
 
     #[test]

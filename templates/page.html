@@ -97,6 +97,13 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
 .pgroup.grow { flex: 1 1 auto; overflow: hidden; }
 .panel { flex: 0 0 auto; min-height: 0; }
 .panel.grow { flex: 1 1 auto; overflow: hidden; }
+/* Scrollable panels: the .scroll-area (or the whole panel) scrolls, with a
+   solid scrollbar so e-ink shows there's more. */
+.panel.scroll { display: flex; flex-direction: column; overflow-y: auto; }
+.panel.scroll > .scroll-area { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 0.5rem; }
+.panel.scroll ::-webkit-scrollbar, .panel.scroll::-webkit-scrollbar { width: 0.35rem; }
+.panel.scroll ::-webkit-scrollbar-track, .panel.scroll::-webkit-scrollbar-track { background: #ddd; border-radius: 0.2rem; }
+.panel.scroll ::-webkit-scrollbar-thumb, .panel.scroll::-webkit-scrollbar-thumb { background: #000; border-radius: 0.2rem; }
 .col > .pgroup + .pgroup { border-top: 0.14rem solid #000; padding-top: 0.55rem; margin-top: 0.6rem; }
 
 .foot { grid-area: foot; display: flex; justify-content: space-between; font-size: 0.78rem; color: #666; padding-top: 0.6rem; align-self: end; }
@@ -113,7 +120,7 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
 <body class="{% if not v.regions.side %}no-side {% endif %}{% if not v.regions.main %}no-main{% endif %}">
 {%- from "macros.html" import icon_defs %}
 <svg width="0" height="0" style="position:absolute">{{ icon_defs() }}</svg>
-{%- macro panel(p) %}<div class="panel{% if p.grow %} grow{% endif %}{% if p.attach %} attach{% endif %}" data-panel="{{ p.id }}">{{ p.html|safe }}</div>{% endmacro %}
+{%- macro panel(p) %}<div class="panel{% if p.grow %} grow{% endif %}{% if p.attach %} attach{% endif %}{% if p.scroll %} scroll{% endif %}" data-panel="{{ p.id }}">{{ p.html|safe }}</div>{% endmacro %}
 {%- macro region(panels) %}{% for p in panels %}{% if loop.first or not p.attach %}{% if not loop.first %}</div>{% endif %}<div class="pgroup{% if p.grow %} grow{% endif %}">{% endif %}{{ panel(p) }}{% endfor %}{% if panels %}</div>{% endif %}{% endmacro %}
 
 <header class="head">
@@ -147,6 +154,7 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
      data-bar-start/-end="<epoch>" + child .nowmark   → positioned at the current time
      .panel.grow with rows class="fit"               → rows that don't fit are hidden,
                                                        counted in the panel's [data-more]
+     .panel.scroll + [data-scroll-hint]              → "↓ N more" below a scrolling list
      data-action="<name>" data-arg="…"               → tap POSTs arg to
                                                        /api/action/<integration id>/<name> */
 (function () {
@@ -239,6 +247,7 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
     el.style.display = n ? "" : "none";
   }
   function fit(container) {
+    if (/\bscroll\b/.test(container.className)) return; // scrolls instead
     var rows = container.querySelectorAll(".fit"), i;
     if (!rows.length) return;
     var more = container.querySelector("[data-more]"), low = container.querySelector("[data-more-low]");
@@ -322,6 +331,47 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
 
   var grows = all(".panel.grow");
   for (var g = 0; g < grows.length; g++) fit(grows[g]);
+
+  // Scrollable panels keep their position across redraws (data changes,
+  // taps, rotation), and drift back to the top after a few minutes untouched
+  // so the display returns to what's most urgent.
+  var SCROLL_RESET = 3 * 60000;
+  function store(k, v) { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} }
+  function load(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  var scrollers = all(".panel.scroll");
+  for (var sc = 0; sc < scrollers.length; sc++) (function (panel) {
+    var area = panel.querySelector(".scroll-area") || panel;
+    var key = "dd-scroll:" + panel.getAttribute("data-panel"), timer;
+    var saved = (load(key) || "").split(":");
+    var left = SCROLL_RESET - (new Date().getTime() - parseInt(saved[1] || "0", 10));
+    // "↓ 12 more": e-ink scrollbars are often invisible, so say what's below.
+    var hint = panel.querySelector("[data-scroll-hint]");
+    function updateHint() {
+      if (!hint) return;
+      var bottom = area.getBoundingClientRect().bottom, rows = area.querySelectorAll(".fit"), below = 0;
+      for (var r = 0; r < rows.length; r++) if (rows[r].getBoundingClientRect().bottom > bottom + 1) below++;
+      setText(hint, below ? "\u2193 " + below + " more" : "");
+      hint.style.display = below ? "" : "none";
+    }
+    function home() { area.scrollTop = 0; store(key, null); updateHint(); }
+    if (saved[0] && left > 0) {
+      area.scrollTop = parseInt(saved[0], 10);
+      timer = setTimeout(home, left);
+    }
+    updateHint();
+    var hintTimer;
+    area.addEventListener("scroll", function () {
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(updateHint, 150); // once scrolling settles: fewer e-ink refreshes
+      clearTimeout(timer);
+      if (area.scrollTop > 0) {
+        store(key, area.scrollTop + ":" + new Date().getTime());
+        timer = setTimeout(home, SCROLL_RESET);
+      } else {
+        store(key, null);
+      }
+    });
+  })(scrollers[sc]);
   tick();
   // Align updates to the minute and only touch text that changed, so the
   // e-ink panel does small partial refreshes.

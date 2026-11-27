@@ -156,6 +156,8 @@ integrations:
   - type: reminders
     days_ahead: 0      # overdue + today; raise to also show the next N days
     # lists: [Personal, Groceries]   # only these lists (default: all)
+    # include_undated: false         # hide reminders without a due date
+    # scroll: false                  # show what fits + "+N more" instead of scrolling
 ```
 
 Save. Back on Settings, the **Status** table now shows a **Push URL** for
@@ -193,6 +195,10 @@ The phone must be on the same network as the dashboard for a sync to work.
 Away from home it simply fails, and the next sync at home catches up. Reserve
 the Boox's IP address in your router so the Push URL keeps working. If the
 phone hasn't synced for a day, the dashboard footer says so.
+
+The list **scrolls**: swipe up and down on it. A "↓ 12 more" line shows how
+many are below. The position is kept when the screen redraws, and goes back
+to the top after 3 minutes untouched, so the display returns to what's due.
 
 #### Ticking reminders off on the dashboard
 

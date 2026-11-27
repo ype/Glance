@@ -13,3 +13,5 @@
 .rm.done { color: #777; }
 .rm.done .rm-title { text-decoration: line-through; font-weight: 400; }
 .rm.done .rm-box { background: #777; border-color: #777; }
+/* "↓ 12 more" under a scrolling list */
+.rm-below { font-size: 0.85rem; font-weight: 700; padding-top: 0.3rem; border-top: 0.06rem solid #bbb; margin-top: 0.1rem; }
