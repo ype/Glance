@@ -10,13 +10,26 @@
 //! - JSON: `[{"title", "due", "list", "flagged", "completed"}, …]`, or the
 //!   same array under a `"reminders"` key.
 //!
+//! Ticking off on the dashboard: tapping a reminder adds its title to a
+//! pending list (saved to disk). The Shortcut fetches it with
+//! `GET /api/push/<id>` and completes those reminders on the phone; the next
+//! push no longer contains them, which clears them here.
+//!
 //! Panel: `list`.
 
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
 use chrono::{NaiveDate, NaiveDateTime, Utc};
+
+use crate::core::source::InstanceCtx;
 
 use crate::core::prelude::*;
 
 const MAX_ITEMS: usize = 1000;
+/// Ticked reminders the phone never completed (e.g. renamed) are dropped after this.
+const PENDING_DAYS: i64 = 7;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -73,6 +86,34 @@ pub struct Reminders {
     cfg: RemindersConfig,
     tz: Tz,
     clock_24h: bool,
+    /// Titles ticked on the dashboard, waiting for the phone → when ticked (epoch).
+    pending: Mutex<BTreeMap<String, i64>>,
+    pending_file: Option<PathBuf>,
+}
+
+impl Reminders {
+    fn pending(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, i64>> {
+        self.pending.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn save_pending(&self, pending: &BTreeMap<String, i64>) {
+        let Some(path) = &self.pending_file else {
+            return;
+        };
+        let text: String = pending
+            .iter()
+            .map(|(t, at)| format!("{at}\t{t}\n"))
+            .collect();
+        let res = (|| -> std::io::Result<()> {
+            std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(".")))?;
+            let tmp = path.with_extension("pending.tmp");
+            std::fs::write(&tmp, text)?;
+            std::fs::rename(&tmp, path)
+        })();
+        if let Err(e) = res {
+            tracing::warn!("couldn't save ticked reminders: {e}");
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -81,7 +122,7 @@ struct Row {
     /// "14:30", "Tomorrow", "Fri", "Yesterday", "24 Nov", or "". For overdue
     /// reminders this is when they were due.
     when: String,
-    /// overdue | today | later | undated
+    /// overdue | today | later | undated | done (ticked here, not yet synced)
     state: &'static str,
     list: String,
     flagged: bool,
@@ -91,6 +132,8 @@ struct Row {
 struct ListPanel<'a> {
     title: &'a str,
     rows: Vec<Row>,
+    /// Ticked here, waiting for the phone.
+    waiting: usize,
 }
 
 impl Source for Reminders {
@@ -114,7 +157,41 @@ impl Source for Reminders {
             cfg,
             tz: core.tz()?,
             clock_24h: core.clock_24h,
+            pending: Mutex::new(BTreeMap::new()),
+            pending_file: None,
         })
+    }
+
+    fn attach(&mut self, ctx: &InstanceCtx) {
+        let path = ctx.file("pending");
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let loaded = text.lines().filter_map(|l| {
+                let (at, title) = l.split_once('\t')?;
+                Some((title.to_string(), at.parse().ok()?))
+            });
+            self.pending().extend(loaded);
+        }
+        self.pending_file = Some(path);
+    }
+
+    fn action(&self, name: &str, arg: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(name == "toggle", "unknown action {name:?}");
+        let title = clean(arg);
+        anyhow::ensure!(
+            !title.is_empty() && title.len() <= 1000,
+            "missing reminder title"
+        );
+        let mut p = self.pending();
+        if p.remove(&title).is_none() {
+            p.insert(title, Utc::now().timestamp());
+        }
+        self.save_pending(&p);
+        Ok(())
+    }
+
+    /// Titles to complete on the phone, one per line.
+    fn outbox(&self) -> Option<String> {
+        Some(self.pending().keys().map(|t| format!("{t}\n")).collect())
     }
 
     fn refresh_every(&self) -> Duration {
@@ -129,6 +206,16 @@ impl Source for Reminders {
         let text =
             std::str::from_utf8(body).map_err(|_| anyhow::anyhow!("body is not UTF-8 text"))?;
         let (items, bad_dates) = parse(text, &self.tz)?;
+        // Ticked reminders that the phone no longer lists as open have been
+        // completed there: stop waiting for them. Give up after a week.
+        let cutoff = (received - ChronoDuration::days(PENDING_DAYS)).timestamp();
+        let mut p = self.pending();
+        let before = p.len();
+        p.retain(|title, at| *at > cutoff && items.iter().any(|i| &i.title == title));
+        if p.len() != before {
+            self.save_pending(&p);
+        }
+        drop(p);
         Ok(RemindersData {
             items,
             received,
@@ -172,10 +259,25 @@ impl Source for Reminders {
         }
         let lists: Vec<String> = self.cfg.lists.iter().map(|l| l.to_lowercase()).collect();
 
+        let pending = self.pending();
+        let mut waiting = 0;
         let mut next_change: Option<DateTime<Tz>> = None;
         let mut rows: Vec<(u8, bool, Option<DateTime<Tz>>, Row)> = Vec::new();
         for it in &data.items {
             if !lists.is_empty() && !lists.contains(&it.list.to_lowercase()) {
+                continue;
+            }
+            if pending.contains_key(&it.title) {
+                // Ticked here: shown struck through at the end until the phone syncs.
+                waiting += 1;
+                let row = Row {
+                    title: it.title.clone(),
+                    when: String::new(),
+                    state: "done",
+                    list: String::new(),
+                    flagged: false,
+                };
+                rows.push((4, true, it.due, row));
                 continue;
             }
             let (state, rank, when) = match it.due {
@@ -239,6 +341,7 @@ impl Source for Reminders {
                 ListPanel {
                     title: &self.cfg.title,
                     rows: rows.into_iter().map(|r| r.3).collect(),
+                    waiting,
                 },
             )
             .changes_at(next_change)
@@ -255,6 +358,13 @@ impl Source for Reminders {
             w.push(format!(
                 "Reminders last synced {} {time}",
                 t.format("%a %-d %b")
+            ));
+        }
+        let stale = (Utc::now() - ChronoDuration::hours(self.cfg.stale_hours as i64)).timestamp();
+        let old = self.pending().values().filter(|at| **at < stale).count();
+        if old > 0 {
+            w.push(format!(
+                "{old} ticked reminder(s) not yet completed on your iPhone"
             ));
         }
         if data.bad_dates > 0 {
@@ -571,6 +681,56 @@ mod tests {
         };
         assert_eq!(data(10, 0), data(11, 59));
         assert_ne!(data(10, 0), data(12, 1));
+    }
+
+    #[test]
+    fn ticking_off_on_the_dashboard() {
+        let src = source("{}");
+        let t0 = Utc.with_ymd_and_hms(2026, 11, 26, 8, 0, 0).unwrap();
+        let body = "Buy milk||Groceries|No\nShoes||Personal|No\n";
+        src.parse_push(body.as_bytes(), t0).unwrap();
+
+        // Tap: struck through, moved to the end, counted, and offered to the phone.
+        src.action("toggle", "Buy milk").unwrap();
+        let (r, _) = rows(&src, body, at(26, 10, 0));
+        assert_eq!(
+            r.iter()
+                .map(|(t, _, s)| format!("{t}|{s}"))
+                .collect::<Vec<_>>(),
+            ["Shoes|undated", "Buy milk|done"]
+        );
+        assert_eq!(src.outbox().unwrap(), "Buy milk\n");
+
+        // Tap again: undone.
+        src.action("toggle", "Buy milk").unwrap();
+        assert_eq!(src.outbox().unwrap(), "");
+        src.action("toggle", "Buy milk").unwrap();
+
+        // Still open on the phone: keep waiting.
+        src.parse_push(body.as_bytes(), t0 + ChronoDuration::hours(1))
+            .unwrap();
+        assert_eq!(src.outbox().unwrap(), "Buy milk\n");
+        // Completed on the phone (no longer pushed): done waiting.
+        src.parse_push(b"Shoes||Personal|No\n", t0 + ChronoDuration::hours(2))
+            .unwrap();
+        assert_eq!(src.outbox().unwrap(), "");
+
+        assert!(src.action("delete", "Shoes").is_err());
+        assert!(src.action("toggle", "  ").is_err());
+    }
+
+    #[test]
+    fn ticks_the_phone_never_completes_expire_after_a_week() {
+        let src = source("{}");
+        let body = b"Renamed on phone? still here\n";
+        src.action("toggle", "Renamed on phone? still here")
+            .unwrap();
+        src.parse_push(body, Utc::now() + ChronoDuration::days(3))
+            .unwrap();
+        assert_eq!(src.outbox().unwrap().lines().count(), 1);
+        src.parse_push(body, Utc::now() + ChronoDuration::days(8))
+            .unwrap();
+        assert_eq!(src.outbox().unwrap(), "");
     }
 
     #[test]

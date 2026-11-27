@@ -14,7 +14,7 @@ use serde::Serialize;
 use tokio::task::JoinHandle;
 
 use super::config::Config;
-use super::source::{FetchCtx, Instance, Registration, RenderCtx, Status};
+use super::source::{FetchCtx, Instance, InstanceCtx, Registration, RenderCtx, Status};
 use super::time;
 use crate::integrations;
 
@@ -220,6 +220,25 @@ impl App {
         Ok(())
     }
 
+    /// A tap on the dashboard: `POST /api/action/<id>/<name>`.
+    pub fn action(&self, id: &str, name: &str, arg: &str) -> Result<(), PushError> {
+        let rt = self.runtime();
+        let inst = rt
+            .instances
+            .iter()
+            .find(|i| i.id() == id)
+            .ok_or(PushError::NotFound)?;
+        inst.action(name, arg).map_err(PushError::Invalid)?;
+        tracing::info!("{id}: action {name}");
+        Ok(())
+    }
+
+    /// What's waiting to be picked up at `GET /api/push/<id>`.
+    pub fn outbox(&self, id: &str) -> Option<String> {
+        let rt = self.runtime();
+        rt.instances.iter().find(|i| i.id() == id)?.outbox()
+    }
+
     /// Validate, apply and save new config text (from the settings page).
     pub fn apply_config_text(&self, text: &str) -> anyhow::Result<()> {
         let base = self
@@ -339,7 +358,8 @@ impl App {
 
     fn render_panel(&self, p: &PlacedPanel) -> String {
         let r = self.env.get_template(p.template).and_then(|t| {
-            t.render(context! { p => minijinja::value::Serde(&p.data), id => &p.id })
+            let instance = p.id.rsplit_once('.').map_or(p.id.as_str(), |(i, _)| i);
+            t.render(context! { p => minijinja::value::Serde(&p.data), id => &p.id, instance => instance })
         });
         match r {
             Ok(html) => html,
@@ -375,18 +395,11 @@ pub enum PushError {
     Invalid(anyhow::Error),
 }
 
-/// Where the last accepted push for an integration is kept. Ids come from
-/// the config and are restricted to safe characters here anyway.
+/// Where the last accepted push for an integration is kept.
 fn push_path(cfg: &Config, id: &str) -> PathBuf {
-    let safe: String = id
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    cfg.base_dir.join("push").join(format!("{safe}.body"))
+    InstanceCtx {
+        id: id.to_string(),
+        base_dir: cfg.base_dir.clone(),
+    }
+    .file("body")
 }

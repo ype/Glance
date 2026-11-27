@@ -74,6 +74,46 @@ async fn push(State(app): State<Arc<App>>, Path(id): Path<String>, body: Bytes) 
     }
 }
 
+/// `GET /api/push/<id>`: what's waiting for the sender to pick up, one item
+/// per line (e.g. reminders ticked on the dashboard). Empty if nothing.
+async fn outbox(State(app): State<Arc<App>>, Path(id): Path<String>) -> Response {
+    match app.outbox(&id) {
+        Some(text) => (
+            [
+                NO_STORE,
+                (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            ],
+            text,
+        )
+            .into_response(),
+        None => (
+            StatusCode::NOT_FOUND,
+            format!("{id:?} has nothing to pick up\n"),
+        )
+            .into_response(),
+    }
+}
+
+/// `POST /api/action/<id>/<name>`: a tap on the dashboard; the body is the argument.
+async fn action(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path((id, name)): Path<(String, String)>,
+    body: Bytes,
+) -> Response {
+    if !same_origin(&headers) {
+        return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
+    }
+    let arg = String::from_utf8_lossy(&body);
+    match app.action(&id, &name, &arg) {
+        Ok(()) => (StatusCode::OK, "ok\n").into_response(),
+        Err(PushError::NotFound) => {
+            (StatusCode::NOT_FOUND, format!("no integration {id:?}\n")).into_response()
+        }
+        Err(PushError::Invalid(e)) => (StatusCode::BAD_REQUEST, format!("{e:#}\n")).into_response(),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Settings
 
@@ -211,7 +251,9 @@ async fn guard(
     let token = app.runtime().config.token.clone();
     let path = req.uri().path();
     let settings = path.starts_with("/settings");
-    let push = path.starts_with("/api/push/");
+    // Pushing data, fetching the outbox and tapping actions change or reveal
+    // personal data: other machines always need the token for these.
+    let push = path.starts_with("/api/push/") || path.starts_with("/api/action/");
     let Some(token) = token else {
         if settings {
             return (StatusCode::FORBIDDEN, "Settings can only be changed on the device itself. Set `token:` in the config to allow editing from another computer.").into_response();
@@ -270,7 +312,13 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/settings", get(settings_get).post(settings_post))
         .route(
             "/api/push/{id}",
-            post(push).layer(DefaultBodyLimit::max(256 * 1024)),
+            post(push)
+                .get(outbox)
+                .layer(DefaultBodyLimit::max(256 * 1024)),
+        )
+        .route(
+            "/api/action/{id}/{name}",
+            post(action).layer(DefaultBodyLimit::max(8 * 1024)),
         )
         .route("/healthz", get(|| async { "ok" }))
         .layer(middleware::from_fn_with_state(app.clone(), guard))

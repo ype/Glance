@@ -141,3 +141,85 @@ async fn pushes_need_a_configured_token_from_other_machines() {
     assert!(msg.contains("token"), "{msg}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+async fn get(app: std::sync::Arc<App>, from: &str, uri: &str) -> (StatusCode, String) {
+    let peer: SocketAddr = format!("{from}:50000").parse().unwrap();
+    let router = server::router(app).layer(MockConnectInfo(peer));
+    let resp = router
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[tokio::test]
+async fn tick_on_dashboard_then_phone_completes_it() {
+    let dir = temp_dir("tick");
+    let app = app_in(&dir);
+    let phone = "192.168.1.50";
+    let push_url = "/api/push/reminders?token=s3cret";
+    let body = "Buy milk||Groceries|No\nShoes||Personal|No\n";
+    send(app.clone(), phone, push_url, body).await;
+
+    // Tapped on the Boox (requests from the device itself need no token).
+    let (s, msg) = send(
+        app.clone(),
+        "127.0.0.1",
+        "/api/action/reminders/toggle",
+        "Buy milk",
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{msg}");
+    let page = html(&app);
+    assert!(
+        page.contains("class=\"rm fit done\""),
+        "ticked row is struck through"
+    );
+    assert!(page.contains("1 to sync"));
+
+    // The Shortcut fetches what to complete; other machines need the token.
+    assert_eq!(
+        get(app.clone(), phone, "/api/push/reminders").await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (s, out) = get(app.clone(), phone, push_url).await;
+    assert_eq!((s, out.as_str()), (StatusCode::OK, "Buy milk\n"));
+
+    // Ticks survive a restart.
+    drop(app);
+    let app = app_in(&dir);
+    assert_eq!(get(app.clone(), phone, push_url).await.1, "Buy milk\n");
+
+    // The phone completed it, so its next push no longer contains it.
+    send(app.clone(), phone, push_url, "Shoes||Personal|No\n").await;
+    assert_eq!(get(app.clone(), phone, push_url).await.1, "");
+    let page = html(&app);
+    assert!(!page.contains("Buy milk") && !page.contains("to sync"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
+async fn actions_need_the_token_from_other_machines() {
+    let dir = temp_dir("action-guard");
+    let app = app_in(&dir);
+    send(app.clone(), "127.0.0.1", "/api/push/reminders", "Thing\n").await;
+    let url = "/api/action/reminders/toggle";
+    assert_eq!(
+        send(app.clone(), "192.168.1.50", url, "Thing").await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (s, _) = send(
+        app.clone(),
+        "192.168.1.50",
+        &format!("{url}?token=s3cret"),
+        "Thing",
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    // Integrations without actions refuse them.
+    let (s, _) = send(app.clone(), "127.0.0.1", "/api/action/tasks/toggle", "x").await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    std::fs::remove_dir_all(&dir).ok();
+}

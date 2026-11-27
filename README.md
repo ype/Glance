@@ -194,6 +194,39 @@ Away from home it simply fails, and the next sync at home catches up. Reserve
 the Boox's IP address in your router so the Push URL keeps working. If the
 phone hasn't synced for a day, the dashboard footer says so.
 
+#### Ticking reminders off on the dashboard
+
+Tap a reminder on the dashboard to tick it off. It's struck through straight
+away, and the panel header shows "· 1 to sync". Tap it again to undo. The
+next time the Shortcut runs, it completes those reminders on your iPhone
+before sending the open ones. To set that up, add these actions to the
+**very top** of the Shortcut, before *Find Reminders*:
+
+1. **Get Contents of URL**: the same **Push URL**, left as **GET**. This
+   downloads the titles you ticked, one per line.
+2. **Split Text**: *Contents of URL*, by **New Lines**.
+3. **Repeat with Each** item in *Split Text*, and inside it:
+   1. **Find Reminders** where **Title** *is* **Repeat Item**, and
+      **Is Not Completed**. Turn **Limit** on and set it to **1**.
+   2. **If** *Reminders* **has any value**:
+      - **Edit Reminder**: set **Is Completed** of *Reminders* to **on**.
+   3. **End If**.
+4. **End Repeat**.
+
+The *If* matters: without it, a reminder the phone can't find (for example
+one you renamed) would stop the Shortcut before it sends anything.
+
+Things to know:
+
+- **It isn't instant.** Ticks reach your iPhone the next time the Shortcut
+  runs (when you leave Reminders, at the times you scheduled, or when you
+  get home). The dashboard can't wake your phone.
+- **Reminders are matched by title.** If two open reminders have exactly the
+  same title, one of them is completed, and it may not be the one you meant.
+- A tick that never gets completed (for example, after renaming the
+  reminder on the phone) is dropped after a week. If one is still waiting
+  after a day, the footer says so.
+
 The same mechanism works for anything else that can make an HTTP request;
 see [docs/integrations.md](docs/integrations.md).
 

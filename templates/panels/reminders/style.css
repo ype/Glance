@@ -8,3 +8,8 @@
 .rm.overdue .rm-title { font-weight: 700; }
 .rm.overdue .rm-box { border-width: 0.26rem; }
 .rm.overdue .rm-tag { background: #000; color: #fff; font-weight: 700; border-radius: 0.2rem; padding: 0.02rem 0.3rem; }
+/* Ticked on the dashboard, waiting for the phone to complete it. */
+.rm-wait { font-weight: 400; letter-spacing: 0; text-transform: none; color: #555; }
+.rm.done { color: #777; }
+.rm.done .rm-title { text-decoration: line-through; font-weight: 400; }
+.rm.done .rm-box { background: #777; border-color: #777; }

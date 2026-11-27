@@ -167,6 +167,32 @@ The framework handles the rest:
 
 An integration can also both fetch *and* accept pushes: keep `PULLS` true.
 
+## Tapping on the dashboard, and sending things back
+
+Panels can be interactive. Mark an element with `data-action` and
+`data-arg`:
+
+```html
+<div class="fit" data-action="toggle" data-arg="{{ item.title }}">…</div>
+```
+
+A tap POSTs the `data-arg` to `/api/action/<id>/toggle`, which calls your
+integration's `action(name, arg)`, and then the page redraws. The tapped
+element dims immediately, so the e-ink screen responds before the redraw.
+
+Two more optional hooks go with it:
+
+- **`attach(&mut self, ctx)`** runs once after `new()`, with the instance's
+  id. `ctx.file("pending")` gives a path for state that must survive
+  restarts.
+- **`outbox(&self)`**: text served at `GET /api/push/<id>`, for the sender
+  to pick up, such as reminders ticked on the dashboard that the phone
+  should complete.
+
+Requests from other machines to actions and the outbox need the token, just
+like pushes. [`reminders.rs`](../src/integrations/reminders.rs) uses all of
+these together.
+
 ## Panel options
 
 `Panel::new(name, template, data)` plus:

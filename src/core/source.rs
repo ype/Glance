@@ -77,6 +77,49 @@ pub trait Source: Sized + Send + Sync + 'static {
     fn parse_push(&self, _body: &[u8], _received: DateTime<Utc>) -> anyhow::Result<Self::Data> {
         anyhow::bail!("{} does not accept pushed data", Self::KIND)
     }
+
+    /// Called once after `new`, with this instance's id and where it may keep
+    /// files (e.g. state that must survive a restart).
+    fn attach(&mut self, _ctx: &InstanceCtx) {}
+
+    /// Handle a tap on the dashboard: an element with
+    /// `data-action="<name>" data-arg="…"` inside this integration's panel
+    /// POSTs `arg` to `/api/action/<id>/<name>`, then the page redraws.
+    /// Return an error to refuse it.
+    fn action(&self, _name: &str, _arg: &str) -> anyhow::Result<()> {
+        anyhow::bail!("{} has no actions", Self::KIND)
+    }
+
+    /// Text served at `GET /api/push/<id>`: things waiting to be picked up by
+    /// whatever pushes to this integration (e.g. reminders ticked on the
+    /// dashboard, for the phone to complete). `None` if not offered.
+    fn outbox(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Identity and storage of one configured integration.
+pub struct InstanceCtx {
+    pub id: String,
+    pub base_dir: std::path::PathBuf,
+}
+
+impl InstanceCtx {
+    /// A file for this instance, e.g. `file("pending")` → `<config dir>/push/<id>.pending`.
+    pub fn file(&self, ext: &str) -> std::path::PathBuf {
+        let safe: String = self
+            .id
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        self.base_dir.join("push").join(format!("{safe}.{ext}"))
+    }
 }
 
 /// Shared things a fetch may need.
@@ -204,6 +247,10 @@ pub trait Instance: Send + Sync {
     fn accepts_push(&self) -> bool;
     /// Parse and store pushed data. On error, the current data is kept.
     fn push(&self, body: &[u8], received: DateTime<Utc>) -> anyhow::Result<()>;
+    /// A tap on the dashboard (see `Source::action`).
+    fn action(&self, name: &str, arg: &str) -> anyhow::Result<()>;
+    /// Text waiting to be picked up (see `Source::outbox`).
+    fn outbox(&self) -> Option<String>;
     fn refresh_every(&self) -> Duration;
     /// Returns whether the fetch succeeded.
     fn refresh<'a>(&'a self, ctx: &'a FetchCtx) -> BoxFuture<'a, bool>;
@@ -244,6 +291,14 @@ impl<S: Source> Instance for Managed<S> {
         st.last_ok = Some(received);
         st.error = None;
         Ok(())
+    }
+
+    fn action(&self, name: &str, arg: &str) -> anyhow::Result<()> {
+        self.source.action(name, arg)
+    }
+
+    fn outbox(&self) -> Option<String> {
+        self.source.outbox()
     }
 
     fn refresh_every(&self) -> Duration {
@@ -362,8 +417,12 @@ fn build<S: Source>(
 ) -> anyhow::Result<Arc<dyn Instance>> {
     let cfg: S::Config = serde_yaml::from_value(settings)
         .map_err(|e| anyhow::anyhow!("integration {id:?} ({}): {e}", S::KIND))?;
-    let source = S::new(cfg, core)
+    let mut source = S::new(cfg, core)
         .map_err(|e| anyhow::anyhow!("integration {id:?} ({}): {e:#}", S::KIND))?;
+    source.attach(&InstanceCtx {
+        id: id.clone(),
+        base_dir: core.base_dir.clone(),
+    });
     Ok(Arc::new(Managed {
         id,
         source,

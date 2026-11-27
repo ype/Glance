@@ -102,6 +102,8 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
 .foot { grid-area: foot; display: flex; justify-content: space-between; font-size: 0.78rem; color: #666; padding-top: 0.6rem; align-self: end; }
 .foot a { text-decoration: none; margin-left: 0.8rem; }
 .warn { color: #000; font-weight: 700; }
+[data-action] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tapped { opacity: 0.45; text-decoration: line-through; }
 .offline #updated:after { content: " · offline"; font-weight: 700; color: #000; }
 
 /* integration CSS */
@@ -144,7 +146,9 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
      data-ago="<epoch>"                              → "12m", "3h", "2d"
      data-bar-start/-end="<epoch>" + child .nowmark   → positioned at the current time
      .panel.grow with rows class="fit"               → rows that don't fit are hidden,
-                                                       counted in the panel's [data-more] */
+                                                       counted in the panel's [data-more]
+     data-action="<name>" data-arg="…"               → tap POSTs arg to
+                                                       /api/action/<integration id>/<name> */
 (function () {
   var VERSION = "{{ v.version }}";
   var NEXT_CHANGE = {{ v.next_change_epoch }} * 1000;
@@ -260,6 +264,30 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
     }
     counter(more, hidden);
   }
+
+  // Taps: POST the element's data-arg to its integration's action, then redraw.
+  function closest(el, attr) {
+    while (el && el.getAttribute) { if (el.hasAttribute(attr)) return el; el = el.parentNode; }
+    return null;
+  }
+  document.addEventListener("click", function (ev) {
+    var el = closest(ev.target, "data-action"), panel = closest(el, "data-panel");
+    if (!el || !panel) return;
+    ev.preventDefault();
+    var pid = panel.getAttribute("data-panel"), id = pid.substring(0, pid.lastIndexOf("."));
+    el.className += " tapped"; // instant feedback before the redraw
+    var xhr = new XMLHttpRequest();
+    var tok = /[?&](token=[^&]*)/.exec(query), qs = tok ? "?" + tok[1] : ""; // remote viewers
+    xhr.open("POST", "/api/action/" + encodeURIComponent(id) + "/" + encodeURIComponent(el.getAttribute("data-action")) + qs, true);
+    xhr.setRequestHeader("Content-Type", "text/plain; charset=utf-8");
+    xhr.timeout = 15000;
+    xhr.onload = function () {
+      if (xhr.status === 200) window.location.reload();
+      else el.className = el.className.replace(/\s*\btapped\b/g, "");
+    };
+    xhr.onerror = xhr.ontimeout = function () { el.className = el.className.replace(/\s*\btapped\b/g, ""); };
+    xhr.send(el.getAttribute("data-arg") || "");
+  });
 
   function setOffline(on) {
     var c = document.body.className.replace(/\s*\boffline\b/g, "");
