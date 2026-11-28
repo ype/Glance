@@ -160,7 +160,7 @@ impl Source for Calendar {
     fn panels(&self, data: &CalendarData, ctx: &RenderCtx) -> Vec<Panel> {
         // A view can hide feeds by name, e.g. `hide: {calendar: [Work]}` at weekends.
         let visible: Vec<Event>;
-        let events = if ctx.hide.is_empty() {
+        let events = if ctx.hide.is_empty() && ctx.only.is_empty() {
             &data.events
         } else {
             visible = data
@@ -175,7 +175,7 @@ impl Source for Calendar {
         let pet = self
             .companion
             .as_ref()
-            .filter(|c| !ctx.is_hidden(&c.animal) && !ctx.is_hidden("companion"));
+            .filter(|c| !ctx.hides(&c.animal) && !ctx.hides("companion"));
         panels::build(
             events,
             ctx,

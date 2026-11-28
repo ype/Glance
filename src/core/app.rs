@@ -308,6 +308,10 @@ impl App {
                     .and_then(|v| v.hide.get(inst.id()))
                     .cloned()
                     .unwrap_or_default(),
+                only: view
+                    .and_then(|v| v.only.get(inst.id()))
+                    .cloned()
+                    .unwrap_or_default(),
             };
             let r = inst.render(&ctx, cfg.demo);
             warnings.extend(r.warnings);

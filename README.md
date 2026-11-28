@@ -281,6 +281,11 @@ views:
   `from` and `to` ("HH:MM") limit it to part of the day, and `to` can be
   earlier than `from` to run past midnight. The first matching view wins;
   outside every view you get the normal dashboard.
+- **Only:** the opposite of hide: per integration id, the *only* names to
+  show. For example, just your shopping list at the weekend:
+  `only: {reminders: [Groceries]}`. New lists you create later stay hidden
+  too. It works for calendar feeds as well (`only: {calendar: [Personal]}`),
+  and doesn't hide the pig; use `hide: {calendar: [pig]}` for that.
 - **Hide:** per integration id, the names to hide. Hidden events also drop
   out of now/next, the day bar, the "booked" summary and tomorrow's preview.
   On Sunday evening, then, tomorrow's preview won't show Monday's work

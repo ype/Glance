@@ -164,11 +164,24 @@ pub struct RenderCtx {
     /// Names the active view hides for this integration (e.g. calendar feed
     /// or reminder list names). Use `is_hidden`.
     pub hide: Vec<String>,
+    /// If not empty, the only names the active view shows for this
+    /// integration; everything else counts as hidden. Use `is_hidden`.
+    pub only: Vec<String>,
 }
 
 impl RenderCtx {
-    /// Whether the active view hides `name` for this integration (case-insensitive).
+    /// Whether the active view hides `name` for this integration
+    /// (case-insensitive): listed under `hide`, or missing from `only`.
     pub fn is_hidden(&self, name: &str) -> bool {
+        let name = name.trim();
+        self.hides(name)
+            || (!self.only.is_empty() && !self.only.iter().any(|o| o.eq_ignore_ascii_case(name)))
+    }
+
+    /// Whether `name` is explicitly listed under the view's `hide` (ignores
+    /// `only`). For optional extras, like the calendar's companion, that
+    /// shouldn't vanish just because a view narrows the feeds.
+    pub fn hides(&self, name: &str) -> bool {
         self.hide
             .iter()
             .any(|h| h.eq_ignore_ascii_case(name.trim()))

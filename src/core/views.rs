@@ -10,6 +10,8 @@
 //!       - days: [sat, sun]
 //!     hide:
 //!       calendar: [Work]      # <integration id>: [names it understands]
+//!     only:
+//!       reminders: [Groceries]  # show just these; hide everything else
 //!     layout:
 //!       side: [reminders.list]  # only the regions listed change
 //! ```
@@ -37,6 +39,9 @@ pub struct View {
     /// Per integration id, names to hide (feeds, lists…).
     #[serde(default)]
     pub hide: BTreeMap<String, Vec<String>>,
+    /// Per integration id, the only names to show; everything else is hidden.
+    #[serde(default)]
+    pub only: BTreeMap<String, Vec<String>>,
     /// Regions to replace; unlisted regions keep the base layout.
     #[serde(default)]
     pub layout: ViewLayout,
@@ -154,13 +159,15 @@ impl View {
             parse_time(&w.from).with_context(ctx)?;
             parse_time(&w.to).with_context(ctx)?;
         }
-        for id in self.hide.keys() {
-            if !integration_ids.contains(&id.as_str()) {
-                bail!(
-                    "{}: `hide` names {id:?}, which isn't an integration id ({})",
-                    ctx(),
-                    integration_ids.join(", ")
-                );
+        for (key, map) in [("hide", &self.hide), ("only", &self.only)] {
+            for id in map.keys() {
+                if !integration_ids.contains(&id.as_str()) {
+                    bail!(
+                        "{}: `{key}` names {id:?}, which isn't an integration id ({})",
+                        ctx(),
+                        integration_ids.join(", ")
+                    );
+                }
             }
         }
         Ok(())
@@ -259,6 +266,21 @@ mod tests {
         assert!(active(&v, at(28, 5, 59)).is_some());
         assert!(active(&v, at(28, 6, 0)).is_none());
         assert!(active(&v, at(28, 21, 59)).is_none());
+    }
+
+    #[test]
+    fn only_is_validated_like_hide() {
+        let ids = ["calendar", "reminders"];
+        let ok = views("- name: W\n  when: [{days: [sat]}]\n  only: {reminders: [Groceries]}\n");
+        assert!(ok[0].validate(&ids).is_ok());
+        let bad = views("- name: W\n  when: [{days: [sat]}]\n  only: {reminder: [Groceries]}\n");
+        assert!(
+            bad[0]
+                .validate(&ids)
+                .unwrap_err()
+                .to_string()
+                .contains("`only` names \"reminder\"")
+        );
     }
 
     #[test]

@@ -570,6 +570,7 @@ mod tests {
             clock_24h: true,
             units: Units::Metric,
             hide: vec![],
+            only: vec![],
         };
         let p = src.panels(&data, &ctx).remove(0);
         let r = p.data["rows"]
@@ -687,6 +688,7 @@ mod tests {
                 clock_24h: true,
                 units: Units::Metric,
                 hide: vec![],
+                only: vec![],
             };
             serde_json::to_string(&src.panels(&d, &ctx)[0].data).unwrap()
         };
@@ -755,6 +757,7 @@ mod tests {
             clock_24h: true,
             units: Units::Metric,
             hide: hide.iter().map(|s| s.to_string()).collect(),
+            only: vec![],
         };
         let titles = |c| {
             src.panels(&data, &c)[0].data["rows"]
@@ -775,6 +778,7 @@ mod tests {
             clock_24h: true,
             units: Units::Metric,
             hide: vec![],
+            only: vec![],
         };
         let data = |src: &Reminders| src.parse_push(b"A\nB\n", Utc::now()).unwrap();
         let on = source("{}");
@@ -791,6 +795,7 @@ mod tests {
             clock_24h: true,
             units: Units::Metric,
             hide: vec![],
+            only: vec![],
         };
         let render = |received| {
             let d = src

@@ -226,3 +226,52 @@ async fn actions_need_the_token_from_other_machines() {
     assert_eq!(s, StatusCode::BAD_REQUEST);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[tokio::test]
+async fn weekend_view_shows_only_groceries() {
+    let dir = temp_dir("only");
+    std::fs::write(
+        dir.join("config.yaml"),
+        "timezone: Europe/London
+layout:
+  side: [reminders.list]
+views:
+  - name: Weekend
+    when: [{days: [sat, sun]}]
+    only:
+      reminders: [groceries]   # case doesn't matter
+      calendar: [Personal]
+integrations:
+  - type: reminders
+  - type: calendar
+    companion: pig
+",
+    )
+    .unwrap();
+    let app = app_in(&dir);
+    let body = "Milk||Groceries|No\nEggs||Groceries|No\nEmail Bob||Work|No\nShoes||Personal|No\n";
+    send(app.clone(), "127.0.0.1", "/api/push/reminders", body).await;
+    app.refresh_all().await; // let the calendar load, so there's a day bar for the pig
+
+    let render = |when: &str| {
+        let tz = app.runtime().tz;
+        let t = time::localize(
+            &tz,
+            chrono::NaiveDateTime::parse_from_str(when, "%Y-%m-%dT%H:%M").unwrap(),
+        );
+        app.html(t).unwrap()
+    };
+    let shown = |html: &str| {
+        ["Milk", "Eggs", "Email Bob", "Shoes"]
+            .into_iter()
+            .filter(|t| html.contains(&format!("data-arg=\"{t}\"")))
+            .collect::<Vec<_>>()
+    };
+    let fri = render("2026-11-27T10:00");
+    let sat = render("2026-11-28T10:00");
+    assert_eq!(shown(&fri), ["Milk", "Eggs", "Email Bob", "Shoes"]);
+    assert_eq!(shown(&sat), ["Milk", "Eggs"]);
+    // `only` narrows the calendar's feeds but doesn't send the pig away.
+    assert!(sat.contains("nowmark pet"));
+    std::fs::remove_dir_all(&dir).ok();
+}
