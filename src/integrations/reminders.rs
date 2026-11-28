@@ -270,6 +270,9 @@ impl Source for Reminders {
             if !lists.is_empty() && !lists.contains(&it.list.to_lowercase()) {
                 continue;
             }
+            if ctx.is_hidden(&it.list) {
+                continue; // hidden by the active view, e.g. a Work list at weekends
+            }
             if pending.contains_key(&it.title) {
                 // Ticked here: shown struck through at the end until the phone syncs.
                 waiting += 1;
@@ -566,6 +569,7 @@ mod tests {
             now,
             clock_24h: true,
             units: Units::Metric,
+            hide: vec![],
         };
         let p = src.panels(&data, &ctx).remove(0);
         let r = p.data["rows"]
@@ -682,6 +686,7 @@ mod tests {
                 now: at(26, h, m),
                 clock_24h: true,
                 units: Units::Metric,
+                hide: vec![],
             };
             serde_json::to_string(&src.panels(&d, &ctx)[0].data).unwrap()
         };
@@ -740,11 +745,36 @@ mod tests {
     }
 
     #[test]
+    fn views_can_hide_lists() {
+        let src = source("{}");
+        let data = src
+            .parse_push(b"Email Bob||Work|No\nShoes||Personal|No\n", Utc::now())
+            .unwrap();
+        let ctx = |hide: &[&str]| RenderCtx {
+            now: at(26, 10, 0),
+            clock_24h: true,
+            units: Units::Metric,
+            hide: hide.iter().map(|s| s.to_string()).collect(),
+        };
+        let titles = |c| {
+            src.panels(&data, &c)[0].data["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["title"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(titles(ctx(&[])), ["Email Bob", "Shoes"]);
+        assert_eq!(titles(ctx(&["work"])), ["Shoes"]); // case-insensitive
+    }
+
+    #[test]
     fn scrolls_by_default() {
         let ctx = RenderCtx {
             now: at(26, 10, 0),
             clock_24h: true,
             units: Units::Metric,
+            hide: vec![],
         };
         let data = |src: &Reminders| src.parse_push(b"A\nB\n", Utc::now()).unwrap();
         let on = source("{}");
@@ -760,6 +790,7 @@ mod tests {
             now: at(26, 10, 0),
             clock_24h: true,
             units: Units::Metric,
+            hide: vec![],
         };
         let render = |received| {
             let d = src

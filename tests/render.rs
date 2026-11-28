@@ -116,3 +116,66 @@ async fn layout_supports_rotation() {
     // Finished events are hidden first when space is short.
     assert!(html.contains("class=\"ev fit fit-low past\""));
 }
+
+#[tokio::test]
+async fn weekend_view_hides_work_and_switches_on_time() {
+    let extra = "
+views:
+  - name: Weekend
+    when:
+      - days: [fri]
+        from: \"18:00\"
+      - days: [sat, sun]
+    hide:
+      calendar: [Work]
+    layout:
+      side: [weather.tomorrow]
+";
+    let app = App::new(demo_config(extra), None).unwrap();
+
+    // Friday morning: normal view, work meetings shown.
+    let fri = at(&app, "2026-11-27T10:40");
+    let html = app.html(fri).unwrap();
+    assert!(html.contains("Design review: onboarding v2")); // a Work event
+    assert!(!html.contains("class=\"view-name\""));
+    assert!(html.contains("data-panel=\"tasks.list\""));
+    // ...and the page knows to redraw at 18:00 when the weekend starts
+    // (no demo event boundary falls at exactly 18:00).
+    let page = app.page(at(&app, "2026-11-27T17:50"));
+    assert_eq!(
+        page.next_change_epoch,
+        at(&app, "2026-11-27T18:00").timestamp()
+    );
+
+    // Saturday: Work feed hidden everywhere, Personal kept, layout swapped.
+    let sat = at(&app, "2026-11-28T10:40");
+    let page = app.page(sat);
+    assert_eq!(page.view, "Weekend");
+    let html = app.html(sat).unwrap();
+    assert!(!html.contains("Design review") && !html.contains("Team standup"));
+    assert!(html.contains("Lunch with Sam") && html.contains("Gym")); // Personal
+    assert!(html.contains("class=\"view-name\">Weekend"));
+    assert!(
+        !html.contains("data-panel=\"tasks.list\""),
+        "side region replaced"
+    );
+    // The day bar summary only counts what's shown.
+    assert!(
+        !html.contains("8 events"),
+        "work events excluded from the summary"
+    );
+}
+
+#[test]
+fn view_typos_are_caught_when_saving() {
+    let err = Config::parse(
+        &(starter::starter_config("UTC")
+            + "\nviews:\n  - name: W\n    when: [{days: [sat]}]\n    hide: {calender: [Work]}\n"),
+        Path::new("."),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{err:#}").contains("isn't an integration id"),
+        "{err:#}"
+    );
+}

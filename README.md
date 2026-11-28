@@ -236,6 +236,40 @@ Things to know:
 The same mechanism works for anything else that can make an HTTP request;
 see [docs/integrations.md](docs/integrations.md).
 
+### Views: weekday and weekend
+
+A view is a named variant of the dashboard that switches on by day and time.
+For example, a weekend view that hides your work calendar:
+
+```yaml
+views:
+  - name: Weekend
+    when:
+      - days: [fri]          # from Friday 18:00…
+        from: "18:00"
+      - days: [sat, sun]     # …through the weekend
+    hide:
+      calendar: [Work]       # calendar feed names (the `name:` of each feed)
+      reminders: [Work]      # reminder list names
+    # layout:                # optional: only the regions you list change
+    #   side: [reminders.list, calendar.tomorrow, weather.tomorrow]
+```
+
+- **When:** `days` takes `mon`…`sun`, `weekdays` or `weekend`. The optional
+  `from` and `to` ("HH:MM") limit it to part of the day, and `to` can be
+  earlier than `from` to run past midnight. The first matching view wins;
+  outside every view you get the normal dashboard.
+- **Hide:** per integration id, the names to hide. Hidden events also drop
+  out of now/next, the day bar, the "booked" summary and tomorrow's preview.
+  On Sunday evening, then, tomorrow's preview won't show Monday's work
+  meetings.
+- **Layout:** swap any regions. Regions you don't list keep the normal layout.
+
+The screen switches by itself at the boundary (e.g. 18:00 on Friday). The
+footer shows the active view's name, and Settings shows which view is active.
+You can have as many views as you like, such as an evening view or a holiday
+view.
+
 ### Security
 
 The config holds secrets: calendar links are effectively passwords.

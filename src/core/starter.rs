@@ -34,6 +34,16 @@ layout:
   side: [tasks.list, calendar.tomorrow, weather.tomorrow]
   strip: [weather.hourly]
 
+# A weekend view without work: uncomment, and match the feed name below.
+# views:
+#   - name: Weekend
+#     when:
+#       - days: [fri]
+#         from: "18:00"
+#       - days: [sat, sun]
+#     hide:
+#       calendar: [Work]
+
 integrations:
   - type: calendar
     feeds: []

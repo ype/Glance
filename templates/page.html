@@ -109,6 +109,7 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
 .foot { grid-area: foot; display: flex; justify-content: space-between; font-size: 0.78rem; color: #666; padding-top: 0.6rem; align-self: end; }
 .foot a { text-decoration: none; margin-left: 0.8rem; }
 .warn { color: #000; font-weight: 700; }
+.view-name { color: #000; }
 [data-action] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tapped { opacity: 0.45; text-decoration: line-through; }
 .offline #updated:after { content: " · offline"; font-weight: 700; color: #000; }
@@ -143,7 +144,7 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
 
 <footer class="foot">
   <span>{% if v.demo %}<span class="warn">Demo data</span>{% if v.warnings %} · {% endif %}{% endif %}{% for w in v.warnings %}<span class="warn">{{ w }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</span>
-  <span><span class="num" id="updated">updated {{ v.time_str }}</span><a href="/settings">Settings</a></span>
+  <span>{% if v.view %}<span class="view-name">{{ v.view }}</span> · {% endif %}<span class="num" id="updated">updated {{ v.time_str }}</span><a href="/settings">Settings</a></span>
 </footer>
 
 <script>

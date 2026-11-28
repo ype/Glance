@@ -164,6 +164,8 @@ fn settings_page(app: &App, text: Option<String>, error: Option<String>, saved: 
         logs => logs::lines().into_iter().rev().take(60).collect::<Vec<_>>(),
         remote_url => remote_url,
         has_token => rt.config.token.is_some(),
+        active_view => crate::core::views::active(&rt.config.views, app.now()).map(|v| v.name.clone()),
+        views => rt.config.views.iter().map(|v| v.name.clone()).collect::<Vec<_>>(),
         can_save => app.config_path().is_some(),
     };
     match app.render_settings(ctx) {

@@ -59,7 +59,7 @@ pub struct CalendarData {
 
 impl Source for Calendar {
     const KIND: &'static str = "calendar";
-    const DESCRIPTION: &'static str = "Events from private iCal links (Google, Outlook, iCloud…). Panels: focus, daybar, agenda, tomorrow.";
+    const DESCRIPTION: &'static str = "Events from private iCal links (Google, Outlook, iCloud…). Panels: focus, daybar, agenda, tomorrow. Views can hide feeds by name.";
     const EXAMPLE: &'static str = r#"- type: calendar
   feeds:
     - name: Personal
@@ -148,12 +148,20 @@ impl Source for Calendar {
     }
 
     fn panels(&self, data: &CalendarData, ctx: &RenderCtx) -> Vec<Panel> {
-        panels::build(
-            &data.events,
-            ctx,
-            self.cfg.day_start_hour,
-            self.cfg.day_end_hour,
-        )
+        // A view can hide feeds by name, e.g. `hide: {calendar: [Work]}` at weekends.
+        let visible: Vec<Event>;
+        let events = if ctx.hide.is_empty() {
+            &data.events
+        } else {
+            visible = data
+                .events
+                .iter()
+                .filter(|e| !ctx.is_hidden(&e.calendar))
+                .cloned()
+                .collect();
+            &visible
+        };
+        panels::build(events, ctx, self.cfg.day_start_hour, self.cfg.day_end_hour)
     }
 
     fn warnings(&self, data: &CalendarData) -> Vec<String> {

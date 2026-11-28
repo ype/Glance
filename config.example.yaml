@@ -27,6 +27,18 @@ layout:
   side: [tasks.list, calendar.tomorrow, weather.tomorrow]
   strip: [weather.hourly]
 
+# Views switch on by day/time, e.g. hide the work calendar at the weekend.
+# views:
+#   - name: Weekend
+#     when:
+#       - days: [fri]
+#         from: "18:00"
+#       - days: [sat, sun]
+#     hide:
+#       calendar: [Work]       # feed names below
+#     # layout:                # optional: replace some regions
+#     #   side: [tasks.list, weather.tomorrow]
+
 integrations:
   # Private iCal URLs:
   #  - Google: Calendar settings → (calendar) → Integrate calendar → "Secret address in iCal format"

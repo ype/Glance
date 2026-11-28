@@ -161,9 +161,18 @@ pub struct RenderCtx {
     pub now: DateTime<Tz>,
     pub clock_24h: bool,
     pub units: Units,
+    /// Names the active view hides for this integration (e.g. calendar feed
+    /// or reminder list names). Use `is_hidden`.
+    pub hide: Vec<String>,
 }
 
 impl RenderCtx {
+    /// Whether the active view hides `name` for this integration (case-insensitive).
+    pub fn is_hidden(&self, name: &str) -> bool {
+        self.hide
+            .iter()
+            .any(|h| h.eq_ignore_ascii_case(name.trim()))
+    }
     pub fn tz(&self) -> Tz {
         self.now.timezone()
     }

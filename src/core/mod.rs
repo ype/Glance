@@ -8,6 +8,7 @@ pub mod server;
 pub mod source;
 pub mod starter;
 pub mod time;
+pub mod views;
 
 /// Things integrations typically need, in one import.
 pub mod prelude {

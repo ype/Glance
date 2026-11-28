@@ -56,6 +56,10 @@ td.push code { word-break: break-all; }
 </form>
 
 <h2>Status</h2>
+{%- if views %}
+<p><b>View:</b> {% if active_view %}{{ active_view }}{% else %}normal (no view active){% endif %}
+<span class="muted">· configured: {{ views|join(", ") }}</span></p>
+{%- endif %}
 <table>
   <tr><th>Integration</th><th>Type</th><th>Last update</th><th>Problem</th></tr>
   {%- for s in statuses %}

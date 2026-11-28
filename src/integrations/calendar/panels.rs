@@ -362,6 +362,7 @@ mod tests {
             now,
             clock_24h: true,
             units: Units::Metric,
+            hide: vec![],
         };
         build(&events(), &ctx, 7, 22)
             .into_iter()

@@ -15,7 +15,7 @@ use tokio::task::JoinHandle;
 
 use super::config::Config;
 use super::source::{FetchCtx, Instance, InstanceCtx, Registration, RenderCtx, Status};
-use super::time;
+use super::{time, views};
 use crate::integrations;
 
 pub struct App {
@@ -54,6 +54,8 @@ pub struct Page {
     pub weekday: String,
     pub date: String,
     pub place: String,
+    /// Name of the active view, or "".
+    pub view: String,
     pub demo: bool,
     pub regions: BTreeMap<&'static str, Vec<PlacedPanel>>,
     pub warnings: Vec<String>,
@@ -287,16 +289,26 @@ impl App {
     pub fn page(&self, now: DateTime<Tz>) -> Page {
         let rt = self.runtime();
         let cfg = &rt.config;
-        let ctx = RenderCtx {
-            now,
-            clock_24h: cfg.clock_24h,
-            units: cfg.units,
-        };
+        let view = views::active(&cfg.views, now);
+        let layout = view.map_or_else(|| cfg.layout.clone(), |v| v.layout.apply(&cfg.layout));
 
         let mut by_id: HashMap<String, PlacedPanel> = HashMap::new();
         let mut warnings = Vec::new();
         let mut next_change = time::next_day(now);
+        // Switch views on time, even if no data changes.
+        if let Some(t) = views::next_change(&cfg.views, now).filter(|t| *t < next_change) {
+            next_change = t;
+        }
         for inst in &rt.instances {
+            let ctx = RenderCtx {
+                now,
+                clock_24h: cfg.clock_24h,
+                units: cfg.units,
+                hide: view
+                    .and_then(|v| v.hide.get(inst.id()))
+                    .cloned()
+                    .unwrap_or_default(),
+            };
             let r = inst.render(&ctx, cfg.demo);
             warnings.extend(r.warnings);
             for p in r.panels {
@@ -319,7 +331,7 @@ impl App {
             }
         }
         let mut regions = BTreeMap::new();
-        for (name, ids) in cfg.layout.regions() {
+        for (name, ids) in layout.regions() {
             regions.insert(
                 name,
                 ids.iter().filter_map(|id| by_id.get(id).cloned()).collect(),
@@ -329,7 +341,7 @@ impl App {
         let mut page = Page {
             version: String::new(),
             now_epoch: now.timestamp(),
-            time_str: ctx.time(now),
+            time_str: time::fmt_time(now, cfg.clock_24h),
             utc_offset: now.offset().fix().local_minus_utc(),
             next_change_epoch: next_change.timestamp(),
             poll_seconds: cfg.poll_seconds,
@@ -337,6 +349,7 @@ impl App {
             weekday: now.format("%A").to_string(),
             date: format!("{} {}", now.day(), now.format("%B %Y")),
             place: cfg.place.clone(),
+            view: view.map(|v| v.name.clone()).unwrap_or_default(),
             demo: cfg.demo,
             regions,
             warnings,

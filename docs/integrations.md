@@ -225,6 +225,9 @@ these together.
   can end up in a wide or a narrow column. Size things in `rem` (which scales
   with the screen's short edge), and use `@media (orientation: landscape)`
   only for small adjustments.
+- **Views.** If your integration has named groups (feeds, lists, accounts),
+  let views hide them: skip items where `ctx.is_hidden(name)` is true in
+  `panels()`. Users then write `hide: {<your id>: [name]}` in a view.
 - **No I/O in `panels`.** It runs on every render. Do the work in `fetch`.
 - **Black, white and one or two greys.** Thick lines, and nothing smaller than
   `0.78rem`. Shared classes: `label`, `num`, `muted`, `empty`, `more`, `chip`,

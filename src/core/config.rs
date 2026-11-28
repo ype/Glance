@@ -27,6 +27,8 @@ pub struct Config {
     pub token: Option<String>,
     pub layout: Layout,
     pub integrations: Vec<IntegrationConfig>,
+    /// Variants that switch on by day/time, e.g. a weekend view.
+    pub views: Vec<super::views::View>,
 
     /// Directory of the config file; relative paths resolve against it.
     #[serde(skip)]
@@ -46,6 +48,7 @@ impl Default for Config {
             token: None,
             layout: Layout::default(),
             integrations: vec![],
+            views: vec![],
             base_dir: PathBuf::from("."),
         }
     }
@@ -156,6 +159,14 @@ impl Config {
                     i.id()
                 );
             }
+        }
+        let ids: Vec<&str> = self.integrations.iter().map(|i| i.id()).collect();
+        let mut names = std::collections::HashSet::new();
+        for v in &self.views {
+            if !names.insert(v.name.to_lowercase()) {
+                bail!("two views are called {:?}", v.name);
+            }
+            v.validate(&ids)?;
         }
         Ok(())
     }
