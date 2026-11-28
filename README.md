@@ -236,6 +236,28 @@ Things to know:
 The same mechanism works for anything else that can make an HTTP request;
 see [docs/integrations.md](docs/integrations.md).
 
+### The pig
+
+Add `companion: pig` to the `calendar` integration, and a little pixel-art
+pig lives on the day bar, standing at the current time:
+
+| When | The pig |
+|---|---|
+| Free time | trots along, a step each minute |
+| In a meeting | sits with a "…" speech bubble |
+| Done for the day | bounces with a heart |
+| Night (before `wakes`, from `sleeps`) | curls up asleep with drifting z's, at the end of the bar |
+
+```yaml
+  - type: calendar
+    companion: pig
+    # or: companion: {animal: pig, wakes: "07:00", sleeps: "22:00"}
+```
+
+It's made for e-ink: it changes pose once a minute, at the same moment the
+clock updates, so it adds no extra screen refreshes. To hide it at certain
+times, use a view: `hide: {calendar: [pig]}`.
+
 ### Views: weekday and weekend
 
 A view is a named variant of the dashboard that switches on by day and time.

@@ -179,3 +179,61 @@ fn view_typos_are_caught_when_saving() {
         "{err:#}"
     );
 }
+
+#[tokio::test]
+async fn pig_companion_on_the_day_bar() {
+    let mut cfg = demo_config("");
+    let cal = cfg
+        .integrations
+        .iter_mut()
+        .find(|i| i.kind == "calendar")
+        .unwrap();
+    cal.settings
+        .insert("companion".into(), serde_yaml::Value::String("pig".into()));
+    cfg.views = serde_yaml::from_str(
+        "- name: Work hours\n  when: [{days: [weekdays], from: \"09:00\", to: \"12:00\"}]\n  hide: {calendar: [pig]}\n",
+    )
+    .unwrap();
+    let app = App::new(cfg, None).unwrap();
+    let state = |t: &str| {
+        let html = app.html(at(&app, t)).unwrap();
+        html.split("nowmark pet pet-")
+            .nth(1)
+            .map(|s| s.split('"').next().unwrap().to_string())
+    };
+
+    // Saturday (no view): asleep early, in a meeting, done after the last event, asleep at night.
+    assert_eq!(state("2026-11-28T06:30").as_deref(), Some("sleep"));
+    assert_eq!(state("2026-11-28T10:40").as_deref(), Some("meeting"));
+    assert_eq!(state("2026-11-28T08:30").as_deref(), Some("walk"));
+    assert_eq!(state("2026-11-28T21:30").as_deref(), Some("done"));
+    assert_eq!(state("2026-11-28T22:30").as_deref(), Some("sleep"));
+    // A view can hide it: weekday mornings here.
+    assert_eq!(state("2026-11-27T10:40"), None);
+    assert!(state("2026-11-27T12:30").is_some());
+
+    // Two pixel-art frames, swapped client-side once a minute...
+    let html = app.html(at(&app, "2026-11-28T10:40")).unwrap();
+    assert_eq!(html.matches("class=\"pet-frame\"").count(), 2);
+    assert!(html.contains("data-cycle") && html.contains("<svg class=\"pet-sprite\""));
+    // ...so the page doesn't redraw every minute, only when the state changes.
+    let v = |t| app.page(at(&app, t)).version;
+    assert_eq!(v("2026-11-28T10:40"), v("2026-11-28T10:41"));
+    // It wakes up at 07:00: the page is told to redraw then.
+    assert_eq!(
+        app.page(at(&app, "2026-11-28T06:30")).next_change_epoch,
+        at(&app, "2026-11-28T07:00").timestamp()
+    );
+}
+
+#[tokio::test]
+async fn unknown_companion_is_a_clear_error() {
+    let text = starter::starter_config("UTC").replace("companion: pig", "companion: dragon");
+    assert!(text.contains("companion: dragon"));
+    let cfg = Config::parse(&text, Path::new(".")).unwrap();
+    let err = App::new(cfg, None).err().unwrap().to_string();
+    assert!(
+        err.contains("isn't available yet (available: pig)"),
+        "{err}"
+    );
+}

@@ -41,6 +41,8 @@ struct DayBar {
     ticks: Vec<Tick>,
     blocks: Vec<Block>,
     summary: String,
+    /// The little animal walking along the bar, if configured.
+    pet: Option<super::companion::CompanionView>,
 }
 
 #[derive(Debug, Serialize)]
@@ -120,6 +122,7 @@ pub fn build(
     ctx: &RenderCtx,
     day_start_hour: u32,
     day_end_hour: u32,
+    companion: Option<&super::companion::Companion>,
 ) -> Vec<Panel> {
     let now = ctx.now;
     let today = ctx.today();
@@ -233,7 +236,16 @@ pub fn build(
     let pct =
         |t: DateTime<Tz>| ((t - bar_start).num_seconds() as f64 / span * 100.0).clamp(0.0, 100.0);
     let label_every = if end_h - start_h > 12 { 3 } else { 2 };
+    let (pet, pet_change) = match companion {
+        Some(c) => {
+            let (state, next) = c.state(now, &timed);
+            (Some(c.view(state)), next)
+        }
+        None => (None, None),
+    };
+    let daybar_change = [boundary, pet_change].into_iter().flatten().min();
     let daybar = DayBar {
+        pet,
         start_epoch: bar_start.timestamp(),
         end_epoch: bar_end.timestamp(),
         ticks: (start_h + 1..end_h)
@@ -297,7 +309,7 @@ pub fn build(
             },
         )
         .changes_at(boundary),
-        Panel::new("daybar", "calendar/daybar.html", daybar).changes_at(boundary),
+        Panel::new("daybar", "calendar/daybar.html", daybar).changes_at(daybar_change),
         Panel::new(
             "agenda",
             "calendar/agenda.html",
@@ -364,7 +376,7 @@ mod tests {
             units: Units::Metric,
             hide: vec![],
         };
-        build(&events(), &ctx, 7, 22)
+        build(&events(), &ctx, 7, 22, None)
             .into_iter()
             .map(|p| (p.name, p))
             .collect()

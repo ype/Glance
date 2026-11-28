@@ -2,6 +2,7 @@
 //!
 //! Panels: `focus` (now/next), `daybar` (shape of the day), `agenda`, `tomorrow`.
 
+pub mod companion;
 mod demo;
 pub mod ical;
 mod panels;
@@ -26,6 +27,8 @@ pub struct CalendarConfig {
     pub day_end_hour: u32,
     #[serde(default = "default_refresh")]
     pub refresh_minutes: u64,
+    /// A little animal that walks along the day bar, e.g. `companion: pig`.
+    pub companion: Option<companion::CompanionSpec>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -48,6 +51,7 @@ fn default_refresh() -> u64 {
 
 pub struct Calendar {
     cfg: CalendarConfig,
+    companion: Option<companion::Companion>,
     /// Last good events per feed, so one failing feed doesn't blank the rest.
     cache: Mutex<HashMap<String, Vec<Event>>>,
 }
@@ -98,8 +102,14 @@ impl Source for Calendar {
         for f in &mut cfg.feeds {
             f.url = expand_env(&f.url)?;
         }
+        let companion = cfg
+            .companion
+            .as_ref()
+            .map(companion::Companion::new)
+            .transpose()?;
         Ok(Self {
             cfg,
+            companion,
             cache: Mutex::new(HashMap::new()),
         })
     }
@@ -161,7 +171,18 @@ impl Source for Calendar {
                 .collect();
             &visible
         };
-        panels::build(events, ctx, self.cfg.day_start_hour, self.cfg.day_end_hour)
+        // Views can hide the companion too: `hide: {calendar: [pig]}`.
+        let pet = self
+            .companion
+            .as_ref()
+            .filter(|c| !ctx.is_hidden(&c.animal) && !ctx.is_hidden("companion"));
+        panels::build(
+            events,
+            ctx,
+            self.cfg.day_start_hour,
+            self.cfg.day_end_hour,
+            pet,
+        )
     }
 
     fn warnings(&self, data: &CalendarData) -> Vec<String> {

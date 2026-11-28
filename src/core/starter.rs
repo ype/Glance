@@ -46,6 +46,7 @@ layout:
 
 integrations:
   - type: calendar
+    companion: pig           # a little pig that walks along the day bar
     feeds: []
     # feeds:
     #   - name: Personal

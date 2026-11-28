@@ -53,6 +53,8 @@ integrations:
         url: ${WORK_CALENDAR_ICS_URL}
     day_start_hour: 7
     day_end_hour: 22
+    companion: pig             # a pixel-art pig on the day bar; remove for none
+    # companion: {animal: pig, wakes: "07:00", sleeps: "22:00"}
 
   - type: weather
     latitude: 51.5072

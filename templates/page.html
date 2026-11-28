@@ -153,6 +153,7 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
      data-until="<epoch>" data-mode="in|left|for"   → "in 12 min", "5 min left"
      data-ago="<epoch>"                              → "12m", "3h", "2d"
      data-bar-start/-end="<epoch>" + child .nowmark   → positioned at the current time
+     data-cycle                                      → its children take turns, one per minute
      .panel.grow with rows class="fit"               → rows that don't fit are hidden,
                                                        counted in the panel's [data-more]
      .panel.scroll + [data-scroll-hint]              → "↓ N more" below a scrolling list
@@ -225,12 +226,24 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
       var mark = el.querySelector(".nowmark");
       if (!mark) continue;
       var bs = parseInt(el.getAttribute("data-bar-start"), 10) * 1000, be = parseInt(el.getAttribute("data-bar-end"), 10) * 1000;
-      if (t >= bs && t <= be) {
-        var left = ((t - bs) / (be - bs) * 100).toFixed(1) + "%";
+      // A companion stays on the bar (at either end) outside its hours.
+      var tt = /\bpet\b/.test(mark.className) ? Math.min(Math.max(t, bs), be) : t;
+      if (tt >= bs && tt <= be) {
+        var left = ((tt - bs) / (be - bs) * 100).toFixed(1) + "%";
         if (mark.style.left !== left) mark.style.left = left;
         mark.style.display = "block";
       } else {
         mark.style.display = "none";
+      }
+    }
+
+    // Slow animation: children of [data-cycle] take turns, one per minute.
+    els = all("[data-cycle]");
+    for (i = 0; i < els.length; i++) {
+      var kids = els[i].children, show = Math.floor(t / 60000) % (kids.length || 1);
+      for (var k = 0; k < kids.length; k++) {
+        var d = k === show ? "" : "none";
+        if (kids[k].style.display !== d) kids[k].style.display = d;
       }
     }
 

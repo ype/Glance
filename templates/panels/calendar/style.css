@@ -36,3 +36,11 @@
 /* calendar: tomorrow */
 .t-ev { font-size: 0.98rem; padding: 0.12rem 0; }
 .t-time { display: inline-block; width: 3.6rem; font-weight: 700; }
+/* calendar: companion (a pixel-art animal standing on the bar at "now") */
+.bar-outer.with-pet { margin-top: 2.3rem; }
+.nowmark.pet { top: -2.35rem; }
+.nowmark.pet .pet-frames { position: absolute; left: -1.5rem; top: 0; width: 3rem; height: 2.25rem; }
+.pet-frame, .pet-sprite { display: block; width: 100%; height: 100%; }
+.nowmark.pet .stem { top: 2.15rem; }
+/* Let the companion step past the bar's ends (into the page margin) without clipping. */
+.col.r-timeline { overflow: visible; }

@@ -1,9 +1,16 @@
-<div class="bar-outer" data-bar-start="{{ p.start_epoch }}" data-bar-end="{{ p.end_epoch }}">
+<div class="bar-outer{% if p.pet %} with-pet{% endif %}" data-bar-start="{{ p.start_epoch }}" data-bar-end="{{ p.end_epoch }}">
   <div class="bar">
     {%- for b in p.blocks %}<div class="blk{% if b.past %} past{% endif %}" style="left:{{ b.left }}%;width:{{ b.width }}%"></div>{% endfor %}
     {%- for t in p.ticks %}<div class="gridline" style="left:{{ t.pct }}%"></div>{% endfor %}
   </div>
+  {%- if p.pet %}
+  <div class="nowmark pet pet-{{ p.pet.state }}" style="display:none" title="{{ p.pet.animal }}">
+    <div class="pet-frames" data-cycle>{% for f in p.pet.frames %}<div class="pet-frame"{% if not loop.first %} style="display:none"{% endif %}>{{ f|safe }}</div>{% endfor %}</div>
+    <div class="stem"></div>
+  </div>
+  {%- else %}
   <div class="nowmark" style="display:none"><div class="tri"></div><div class="stem"></div></div>
+  {%- endif %}
 </div>
 <div class="ticks num">
   {%- for t in p.ticks %}<span class="tick" style="left:{{ t.pct }}%">{{ t.label }}</span>{% endfor %}
