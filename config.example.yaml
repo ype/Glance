@@ -1,0 +1,78 @@
+# Copy to config.yaml (or run `daily-dashboard init`) and edit.
+# config.yaml is gitignored: iCal URLs and tokens are secrets.
+# On the Android app, edit this on the Settings page instead.
+
+timezone: Europe/London        # IANA name
+clock_24h: true
+units: metric                  # metric | imperial
+place: London                  # shown next to the date
+listen: 0.0.0.0:8080
+
+# The display checks for changes this often; it only redraws when something
+# actually changed (or an event starts/ends).
+poll_seconds: 60
+
+# Other machines need ?token=... once. Without a token, settings can only be
+# changed from the device itself.
+# token: change-me-to-something-long
+
+# demo: true                   # show sample data instead of fetching
+
+# Where each panel goes: <integration id>.<panel>. Omitted regions keep these defaults.
+layout:
+  header: [weather.now]
+  hero: [calendar.focus]
+  timeline: [calendar.daybar]
+  main: [calendar.agenda]
+  side: [tasks.list, calendar.tomorrow, weather.tomorrow]
+  strip: [weather.hourly]
+
+# Views switch on by day/time, e.g. hide the work calendar at the weekend.
+# views:
+#   - name: Weekend
+#     when:
+#       - days: [fri]
+#         from: "18:00"
+#       - days: [sat, sun]
+#     hide:
+#       calendar: [Work]       # feed names below
+#     only:
+#       reminders: [Groceries] # show just these reminder lists
+#     # layout:                # optional: replace some regions
+#     #   side: [tasks.list, weather.tomorrow]
+
+integrations:
+  # Private iCal URLs:
+  #  - Google: Calendar settings → (calendar) → Integrate calendar → "Secret address in iCal format"
+  #  - Outlook / M365: Settings → Calendar → Shared calendars → Publish a calendar → ICS
+  #  - iCloud: Calendar app → share calendar → Public Calendar (webcal:// works)
+  # ${ENV_VARS} are expanded, so secrets can stay out of this file.
+  - type: calendar
+    feeds:
+      - name: Personal
+        url: https://calendar.google.com/calendar/ical/you%40gmail.com/private-xxxxxxxx/basic.ics
+      - name: Work
+        url: ${WORK_CALENDAR_ICS_URL}
+    day_start_hour: 7
+    day_end_hour: 22
+    companion: pig             # a pixel-art pig on the day bar; remove for none
+    # companion: {animal: pig, wakes: "07:00", sleeps: "22:00"}
+
+  - type: weather
+    latitude: 51.5072
+    longitude: -0.1276
+
+  - type: tasks
+    file: tasks.md               # "- [ ] open", "- [x] done", "- [ ] ! pinned"
+
+  # Apple Reminders, sent from your iPhone by a Shortcut. See "iOS Reminders"
+  # in the README; the Settings page shows the URL to paste into the Shortcut.
+  # - type: reminders
+  #   days_ahead: 0
+  #   lists: [Personal]
+
+  # Bluesky posts (public, no login). Put `bluesky.feed` in the layout to show it,
+  # e.g.  side: [bluesky.feed, calendar.tomorrow]
+  # - type: bluesky
+  #   accounts: [bsky.app]
+  #   limit: 6

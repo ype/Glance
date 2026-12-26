@@ -1,0 +1,4 @@
+target/
+android/
+.git/
+config.yaml

@@ -1,0 +1,11 @@
+{%- from "macros.html" import icon %}
+<div class="hours">
+  {%- for h in p %}
+  <div class="hr">
+    <div class="hr-t num">{{ h.label }}</div>
+    {{ icon(h.icon) }}
+    <div class="hr-temp num">{{ h.temp }}</div>
+    <div class="hr-p num">{{ h.precip }}</div>
+  </div>
+  {%- endfor %}
+</div>

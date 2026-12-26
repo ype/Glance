@@ -1,0 +1,15 @@
+{%- from "macros.html" import icon %}
+<div class="label">{{ p.title }}{% if p.waiting %} <span class="rm-wait">· {{ p.waiting }} to sync</span>{% endif %}</div>
+<div class="rm-list scroll-area">
+{%- for r in p.rows %}
+  <div class="rm fit {{ r.state }}" data-action="toggle" data-arg="{{ r.title }}">
+    <div class="rm-box"></div>
+    <div class="rm-title clamp2">{% if r.flagged %}{{ icon("flag") }} {% endif %}{{ r.title }}{% if r.list %}<span class="muted"> · {{ r.list }}</span>{% endif %}</div>
+    {%- if r.when %}<div class="rm-when num"><span class="rm-tag">{{ r.when }}</span></div>{% endif %}
+  </div>
+{%- else %}
+  <div class="empty">Nothing due.</div>
+{%- endfor %}
+  <div class="more" data-more="0" style="display:none"></div>
+</div>
+<div class="rm-below" data-scroll-hint style="display:none"></div>
