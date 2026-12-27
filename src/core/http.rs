@@ -21,7 +21,7 @@ pub fn client() -> anyhow::Result<reqwest::Client> {
     .with_no_client_auth();
     Ok(reqwest::Client::builder()
         .tls_backend_preconfigured(tls)
-        .user_agent(concat!("daily-dashboard/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("glance/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(20))
         .build()?)
 }

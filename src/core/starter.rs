@@ -10,7 +10,7 @@ pub fn starter_config(timezone: &str) -> String {
         .map(char::from)
         .collect();
     format!(
-        r#"# Daily dashboard settings. Saved changes apply immediately.
+        r#"# Glance settings. Saved changes apply immediately.
 # Remove `demo: true` once your integrations are set up.
 demo: true
 

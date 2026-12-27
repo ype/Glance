@@ -1,0 +1,17 @@
+# Copy to /etc/systemd/system/, adjust paths/user, then:
+#   sudo systemctl enable --now glance
+[Unit]
+Description=Glance: your day at a glance on an e-ink display
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/glance
+ExecStart=/home/pi/glance/glance --config /home/pi/glance/config.yaml serve
+# EnvironmentFile=/home/pi/glance/secrets.env   # e.g. WORK_CALENDAR_ICS_URL=...
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

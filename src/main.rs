@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
-use daily_dashboard::core::{app::App, config::Config, logs, server, starter, time};
+use glance::core::{app::App, config::Config, logs, server, starter, time};
 
-/// A glanceable daily dashboard for e-ink tablets.
+/// Glance: your whole day at a glance, on an e-ink tablet.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
@@ -57,14 +57,11 @@ async fn main() -> anyhow::Result<()> {
                 cli.config.display()
             );
             std::fs::write(&cli.config, starter::starter_config(&timezone))?;
-            println!(
-                "wrote {}; edit it, then run `daily-dashboard`",
-                cli.config.display()
-            );
+            println!("wrote {}; edit it, then run `glance`", cli.config.display());
             return Ok(());
         }
         Cmd::Integrations => {
-            for r in daily_dashboard::core::app::registry() {
+            for r in glance::core::app::registry() {
                 println!("{}: {}\n\n{}\n", r.kind, r.description, r.example);
             }
             return Ok(());
@@ -84,7 +81,7 @@ async fn main() -> anyhow::Result<()> {
         )
     } else {
         anyhow::bail!(
-            "{} not found. Create one with `daily-dashboard init`, or try `--demo`.",
+            "{} not found. Create one with `glance init`, or try `--demo`.",
             cli.config.display()
         );
     };

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use daily_dashboard::core::{app::App, config::Config, starter, time};
+use glance::core::{app::App, config::Config, starter, time};
 
 fn demo_config(extra: &str) -> Config {
     let text = starter::starter_config("Europe/London") + extra;

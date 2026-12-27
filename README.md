@@ -1,22 +1,26 @@
-# daily-dashboard
+# Glance
 
-A single-page "whole day at a glance" dashboard for an e-ink tablet on the wall
-or desk. It's built for an old **Onyx Boox Note 3**, and runs as an app
-directly on it.
+**Your whole day at a glance, on an e-ink screen.**
 
-![Dashboard at Boox Note 3 resolution](docs/screenshot.png)
+Glance turns an old e-ink tablet into a calm, always-on display for the wall
+or desk: your calendar, reminders, weather and to-dos on one page that only
+redraws when something changes. It was built for an **Onyx Boox Note 3** and
+runs as an app directly on it, with no other computer needed.
+
+![Glance at Boox Note 3 resolution](docs/screenshot.png)
 
 From top to bottom: date, clock and weather; **now / next**; the shape of your
-day as a bar with a "you are here" marker; today's agenda; to-dos; tomorrow;
-and an hourly forecast. Each part is a panel from an **integration**, and you
-choose which panels go where. Adding a new integration (Gmail, Bluesky,
-stocks…) takes one Rust file and a template.
+day as a bar with a "you are here" marker (and, if you like, a little pixel-art
+pig walking along it); today's agenda; to-dos or reminders; tomorrow; and an
+hourly forecast. Each part is a panel from an **integration**, and you choose
+which panels go where. Adding a new integration (Gmail, Bluesky, stocks…)
+takes one Rust file and a template.
 
 ## Two ways to run it
 
-**A. As an app on the tablet (recommended).** The APK contains the whole
-dashboard: a small Rust server plus a fullscreen, always-on view of it. No
-other computer is needed.
+**A. As an app on the tablet (recommended).** The APK contains all of
+Glance: a small Rust server plus a fullscreen, always-on view of it. No other
+computer is needed.
 
 **B. As a server on your network** (a Pi, NAS or home server), with any
 tablet's browser pointed at it. This is handy if you want to drive several
@@ -30,11 +34,11 @@ Both run the same code and use the same config.
 
 1. **Get the APK.** Build it yourself (see [Building](#building)), or start the
    *CI* workflow by hand on GitHub (Actions → CI → Run workflow) and download
-   the *daily-dashboard-apk* artifact.
+   the *glance-apk* artifact.
 2. **Install it.** Copy the APK to the Boox over USB, or open its download
    link in the Boox browser. Tap it and allow installing from that source
    when asked.
-3. **Open *Daily Dashboard*.** It starts with demo data, so you can see the
+3. **Open *Glance*.** It starts with demo data, so you can see the
    layout straight away.
 4. **Set it up.** Tap **Settings** at the bottom right. The page shows an
    address like `http://192.168.1.23:8080/settings?token=…`. Open it on your
@@ -44,7 +48,7 @@ Both run the same code and use the same config.
 5. **Make the Boox behave like a wall display:**
    - Settings → Power: set *Auto sleep* and *Power off* to **Never**, and
      keep it on a charger.
-   - E-Ink Center → App optimization → *Daily Dashboard*: **Normal/HD**
+   - E-Ink Center → App optimization → *Glance*: **Normal/HD**
      refresh mode gives the sharpest text. Turn on periodic full refresh if
      ghosting builds up. The page also does a full redraw every 6 hours.
    - Turn the front light off. The page is black on white.
@@ -72,16 +76,16 @@ cargo run --release                                    # serves your config
 Or use Docker (`/data` must contain `config.yaml`):
 
 ```sh
-docker build -t daily-dashboard .
-docker run -d --restart unless-stopped -p 8080:8080 -v "$PWD:/data" daily-dashboard
+docker build -t glance .
+docker run -d --restart unless-stopped -p 8080:8080 -v "$PWD:/data" glance
 ```
 
-There's also a systemd unit in [`deploy/`](deploy/daily-dashboard.service).
+There's also a systemd unit in [`deploy/`](deploy/glance.service).
 Point the tablet's browser, or a kiosk browser like Fully Kiosk, at
 `http://<server>:8080/?token=<your token>`.
 
-Other commands: `daily-dashboard integrations` lists the integrations with
-example config. `daily-dashboard render out.html --at 2026-11-17T10:40` writes
+Other commands: `glance integrations` lists the integrations with
+example config. `glance render out.html --at 2026-11-17T10:40` writes
 the page for a given time. `/api/view` returns the page's data as JSON.
 
 ---

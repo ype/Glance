@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use axum::body::Body;
 use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Request, StatusCode};
-use daily_dashboard::core::{app::App, config::Config, server, time};
+use glance::core::{app::App, config::Config, server, time};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 

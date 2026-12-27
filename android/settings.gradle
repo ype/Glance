@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "daily-dashboard"
+rootProject.name = "glance"
 include ":app"

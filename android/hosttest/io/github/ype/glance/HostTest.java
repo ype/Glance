@@ -1,4 +1,4 @@
-package io.github.ype.dailydashboard;
+package io.github.ype.glance;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;

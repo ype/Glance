@@ -1,9 +1,9 @@
-package io.github.ype.dailydashboard;
+package io.github.ype.glance;
 
-/** The Rust dashboard server (libdaily_dashboard.so). */
+/** The Rust dashboard server (libglance.so). */
 final class Native {
     static {
-        System.loadLibrary("daily_dashboard");
+        System.loadLibrary("glance");
     }
 
     private Native() {}

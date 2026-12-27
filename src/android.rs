@@ -13,10 +13,10 @@ use crate::core::{app::App, config::Config, logs, server, starter};
 static URL: OnceLock<String> = OnceLock::new();
 
 /// `static native String start(String dataDir, String timezone)` in
-/// `io.github.ype.dailydashboard.Native`. Returns the dashboard URL, or a
+/// `io.github.ype.glance.Native`. Returns the dashboard URL, or a
 /// message starting with "error:".
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_ype_dailydashboard_Native_start<'c>(
+pub extern "system" fn Java_io_github_ype_glance_Native_start<'c>(
     mut unowned_env: EnvUnowned<'c>,
     _class: JClass<'c>,
     data_dir: JString<'c>,

@@ -319,33 +319,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "daily-dashboard"
-version = "0.6.1"
-dependencies = [
- "anyhow",
- "axum",
- "chrono",
- "chrono-tz",
- "clap",
- "http-body-util",
- "jni",
- "minijinja",
- "rand",
- "reqwest",
- "rrule",
- "rustls",
- "rustls-native-certs",
- "serde",
- "serde_json",
- "serde_yaml",
- "tokio",
- "tower",
- "tracing",
- "tracing-subscriber",
- "webpki-roots",
-]
-
-[[package]]
 name = "displaydoc"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -441,6 +414,33 @@ dependencies = [
  "libc",
  "r-efi",
  "rand_core",
+]
+
+[[package]]
+name = "glance"
+version = "0.7.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "chrono-tz",
+ "clap",
+ "http-body-util",
+ "jni",
+ "minijinja",
+ "rand",
+ "reqwest",
+ "rrule",
+ "rustls",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "webpki-roots",
 ]
 
 [[package]]

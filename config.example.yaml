@@ -1,4 +1,4 @@
-# Copy to config.yaml (or run `daily-dashboard init`) and edit.
+# Copy to config.yaml (or run `glance init`) and edit.
 # config.yaml is gitignored: iCal URLs and tokens are secrets.
 # On the Android app, edit this on the Settings page instead.
 

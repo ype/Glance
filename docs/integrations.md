@@ -268,7 +268,7 @@ Gmail needs OAuth, so the integration stores a **refresh token**:
   2. GET `gmail/v1/users/me/messages?q=…&maxResults=5`, then
      `messages/{id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`.
 - Getting the refresh token is a one-time step on a computer. A small
-  `daily-dashboard auth gmail` subcommand could run the loopback OAuth flow
+  `glance auth gmail` subcommand could run the loopback OAuth flow
   and print the token to paste into the settings.
 - Privacy: subjects end up on a screen in your home. Consider showing only
   the count and senders.

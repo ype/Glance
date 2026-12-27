@@ -7,6 +7,6 @@ cd "$root"
 cargo build --release --lib
 out="$(mktemp -d)"
 javac -d "$out" \
-  android/app/src/main/java/io/github/ype/dailydashboard/Native.java \
-  android/hosttest/io/github/ype/dailydashboard/HostTest.java
-java -Djava.library.path="$root/target/release" -cp "$out" io.github.ype.dailydashboard.HostTest
+  android/app/src/main/java/io/github/ype/glance/Native.java \
+  android/hosttest/io/github/ype/glance/HostTest.java
+java -Djava.library.path="$root/target/release" -cp "$out" io.github.ype.glance.HostTest

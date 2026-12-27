@@ -236,7 +236,7 @@ fn lan_url(listen: &str) -> Option<String> {
 // ---------------------------------------------------------------------------
 // Access control
 
-const COOKIE: &str = "dd_token";
+const COOKIE: &str = "glance_token";
 
 /// Requests from the device itself are always allowed. Others need the
 /// configured token (once via `?token=`, then a cookie). Without a token

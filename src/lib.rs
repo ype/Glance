@@ -1,4 +1,4 @@
-//! Daily dashboard: a glanceable e-ink page built from pluggable integrations.
+//! Glance: a glanceable e-ink page built from pluggable integrations.
 //!
 //! - `core`: the framework (config, scheduling, layout, server, settings).
 //! - `integrations`: calendar, weather, tasks, bluesky… one module each.

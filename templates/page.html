@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Today</title>
+<title>Glance</title>
 <style>
 /* Designed for a 10.3" e-ink panel (Boox Note 3, 1404×1872) in portrait or
    landscape. Sized in vmin (the short edge), so text keeps the same size
@@ -355,7 +355,7 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
   var scrollers = all(".panel.scroll");
   for (var sc = 0; sc < scrollers.length; sc++) (function (panel) {
     var area = panel.querySelector(".scroll-area") || panel;
-    var key = "dd-scroll:" + panel.getAttribute("data-panel"), timer;
+    var key = "glance-scroll:" + panel.getAttribute("data-panel"), timer;
     var saved = (load(key) || "").split(":");
     var left = SCROLL_RESET - (new Date().getTime() - parseInt(saved[1] || "0", 10));
     // "↓ 12 more": e-ink scrollbars are often invisible, so say what's below.
