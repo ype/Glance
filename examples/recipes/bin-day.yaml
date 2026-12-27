@@ -1,0 +1,27 @@
+# Bin day
+# Which bins go out this week, for collections that alternate. Set your collection day, a date your first bins went out, and the rotation.
+# place: hero
+- type: script
+  id: bins
+  title: Bins
+  every: 1h
+  options:
+    day: Tuesday
+    first: 2026-11-03
+    bins: [Recycling, General waste]
+  code: |
+    // Which bins go out this week, for collections that alternate weekly.
+
+    let days_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    let today = now();
+    let target = days_names.index_of(options.day);
+    if target < 0 { throw `day must be one of ${days_names}`; }
+    let ahead = (target - days_names.index_of(today.weekday) + 7) % 7;
+
+    // Weeks from the first collection to the next collection day.
+    let weeks = (-days_until(options.first) + ahead) / 7;
+    let bins = options.bins[weeks % options.bins.len()];
+
+    if ahead == 0 { `${bins} today` }
+    else if ahead == 1 { `${bins} tomorrow` }
+    else { `${bins} on ${options.day}` }

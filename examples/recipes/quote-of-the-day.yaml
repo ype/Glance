@@ -11,4 +11,4 @@
     main: |
       <div class="label">{{ p.title }}</div>
       <div class="dp-text">“{{ p.value }}”</div>
-      <div class="muted">— {{ p.raw[0].a }}</div>
+      {% if p.raw[0] %}<div class="muted">— {{ p.raw[0].a }}</div>{% endif %}

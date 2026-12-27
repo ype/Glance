@@ -15,8 +15,9 @@ pig walking along it); today's agenda; to-dos or reminders; tomorrow; and an
 hourly forecast. Each part is a panel from an **integration**, and you choose
 which panels go where. Most additions need **no code at all**: pick a
 [recipe](examples/recipes) in Settings, or point the `http`, `rss` or `push`
-integrations at any API, feed or phone automation. Anything more involved
-takes one Rust file and a template.
+integrations at any API, feed or phone automation. When you need a bit of
+logic, a few lines of script do it, and you can write them on the tablet.
+Anything more involved takes one Rust file and a template.
 
 ## Two ways to run it
 
@@ -135,6 +136,7 @@ integrations:
 | `http` | `main` | **Any JSON API, no code:** pick a value or list with a path like `data.price`. See [Adding things without code](#adding-things-without-code). |
 | `rss` | `headlines` | Headlines from RSS or Atom feeds: news, blogs, podcasts, YouTube, GitHub releases. |
 | `push` | `main` | Shows text, a number or a list sent by your phone, Home Assistant or a script. |
+| `script` | `main` | A few lines of sandboxed [Rhai](https://rhai.rs) for things that need logic: combine APIs, count down, work out bin day. See [Script plugins](#script-plugins). |
 
 Where to find your calendar's iCal link:
 
@@ -344,9 +346,29 @@ included, can also get its own look with a `templates:` and `css:` block.
 **[docs/no-code.md](docs/no-code.md)** covers `http`, `rss`, `push`, custom
 templates and CSS, and how to share a recipe.
 
+## Script plugins
+
+For things that need logic, such as combining two APIs, calculating, or
+filtering, write a short script. Its last line is what's shown:
+
+```yaml
+- type: script
+  id: bins
+  title: Bins
+  options: { day: Tuesday, first: 2026-11-03, bins: [Recycling, General waste] }
+  code: |
+    let weeks = (-days_until(options.first)) / 7;
+    options.bins[weeks % options.bins.len()] + " this week"
+```
+
+**Settings → Plugins** lets you write, test-run and save scripts on the
+tablet itself. Scripts are sandboxed: they can fetch web addresses, but can't
+touch files or the device, and are stopped if they run too long. See
+**[docs/plugins.md](docs/plugins.md)**.
+
 ## Adding an integration in Rust
 
-For things that need real logic (OAuth, combining APIs, tap actions), see
+For what scripts can't do (OAuth, tap actions, pushing data back), see
 **[docs/integrations.md](docs/integrations.md)**. In short:
 
 1. Write `src/integrations/<name>.rs`: a config struct, a `fetch()` that

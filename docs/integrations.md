@@ -2,7 +2,8 @@
 
 > **Check first whether you need code at all.** Most APIs, feeds and phone
 > automations can be shown with the `http`, `rss` and `push` integrations
-> and a few lines of config: see [no-code.md](no-code.md).
+> and a few lines of config: see [no-code.md](no-code.md). Logic such as
+> combining APIs or calculating fits in a [script plugin](plugins.md).
 
 An integration is **one Rust file and one or more templates**. It answers two
 questions:

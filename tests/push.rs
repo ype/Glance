@@ -320,3 +320,63 @@ async fn generic_push_shows_text_numbers_and_lists_safely() {
     assert!(html(&app).contains("12,345"));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[tokio::test]
+async fn plugins_page_checks_saves_and_reloads() {
+    let dir = temp_dir("plugins");
+    std::fs::create_dir_all(dir.join("plugins")).unwrap();
+    std::fs::write(dir.join("plugins/greet.rhai"), "\"old\"").unwrap();
+    std::fs::write(
+        dir.join("config.yaml"),
+        "timezone: Europe/London\nlayout:\n  hero: [greet]\nintegrations:\n  - type: script\n    id: greet\n    file: plugins/greet.rhai\n",
+    )
+    .unwrap();
+    let app = app_in(&dir);
+    let form = |name: &str, code: &str| format!("name={name}&action=save&code={}", urlencode(code));
+    let post = |body: String| {
+        let app = app.clone();
+        async move {
+            let peer: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+            let req = Request::post("/settings/plugin")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from(body))
+                .unwrap();
+            let resp = server::router(app)
+                .layer(MockConnectInfo(peer))
+                .oneshot(req)
+                .await
+                .unwrap();
+            let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+            String::from_utf8_lossy(&bytes).into_owned()
+        }
+    };
+    // A syntax error is reported and nothing is written.
+    let page = post(form("greet", "let x = ;")).await;
+    assert!(page.contains("script error") && page.contains("Not saved"));
+    assert_eq!(
+        std::fs::read_to_string(dir.join("plugins/greet.rhai")).unwrap(),
+        "\"old\""
+    );
+    // Paths outside the plugins folder are refused.
+    let page = post(form("../evil", "1")).await;
+    assert!(page.contains("Invalid plugin name"));
+    assert!(!dir.join("evil.rhai").exists());
+    // A good save is written and the integration reloads with it.
+    let page = post(form("greet", "\"new \" + (20 + 22)")).await;
+    assert!(page.contains("using the new version"), "{page}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("plugins/greet.rhai")).unwrap(),
+        "\"new \" + (20 + 22)"
+    );
+    assert!(app.runtime().instances.iter().any(|i| i.id() == "greet"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}

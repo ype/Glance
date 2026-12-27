@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glance plugins</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: "Roboto", "Helvetica Neue", Arial, sans-serif; color: #000; background: #fff; margin: 0 auto; padding: 1.2rem; max-width: 60rem; font-size: 17px; line-height: 1.45; }
+h1 { font-size: 1.7rem; margin: 0 0 0.2rem; }
+h2 { font-size: 1.15rem; margin: 1.8rem 0 0.5rem; border-bottom: 3px solid #000; padding-bottom: 0.2rem; }
+a { color: #000; }
+.top { display: flex; justify-content: space-between; align-items: baseline; }
+.btn { display: inline-block; font: inherit; font-weight: 700; background: #000; color: #fff; border: 0; border-radius: 6px; padding: 0.6rem 1.4rem; text-decoration: none; }
+.btn.light { background: #fff; color: #000; border: 2px solid #000; }
+textarea { width: 100%; height: 30rem; font: 14px/1.4 "Roboto Mono", Menlo, Consolas, monospace; border: 2px solid #000; border-radius: 6px; padding: 0.7rem; tab-size: 4; }
+input[type=text] { font: inherit; border: 2px solid #000; border-radius: 6px; padding: 0.45rem 0.6rem; }
+.msg { border: 3px solid #000; border-radius: 6px; padding: 0.7rem 0.9rem; margin: 1rem 0; }
+.msg.err { white-space: pre-wrap; font-family: Menlo, Consolas, monospace; font-size: 14px; }
+code, pre { font-family: "Roboto Mono", Menlo, Consolas, monospace; font-size: 14px; }
+pre { background: #f2f2f2; border-radius: 6px; padding: 0.6rem 0.8rem; overflow-x: auto; margin: 0.3rem 0 0; white-space: pre-wrap; }
+table { border-collapse: collapse; width: 100%; }
+td { text-align: left; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid #bbb; vertical-align: top; }
+.muted { color: #555; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Plugins</h1>
+  <a class="btn light" href="/settings">Back to settings</a>
+</div>
+<p class="muted">Plugins are small <a href="https://rhai.rs/book/">Rhai</a> scripts in the <code>plugins</code> folder next to your config.
+The value of a script's last line is shown on the dashboard. Use one with
+<code>type: script</code> and <code>file: plugins/&lt;name&gt;.rhai</code>. Scripts are sandboxed: they can fetch web addresses but can't touch files or the device.</p>
+
+{%- if notice %}<div class="msg">{{ notice }}</div>{% endif %}
+{%- if error %}<div class="msg err">{{ error }}</div>{% endif %}
+
+{%- if not dir %}
+<div class="msg">Plugins need a config file (start with <code>--config</code>).</div>
+{%- else %}
+
+{%- if name %}
+<h2>{{ name }}.rhai</h2>
+<form method="post" action="/settings/plugin">
+  <input type="hidden" name="name" value="{{ name }}">
+  <textarea name="code" spellcheck="false" autocapitalize="off" autocomplete="off">{{ code }}</textarea>
+  <p>
+    <button class="btn" type="submit" name="action" value="save">Save</button>
+    <button class="btn light" type="submit" name="action" value="test">Test run</button>
+    <span class="muted">Checked before saving. Test runs use the <code>options</code> from the integration that uses this file{% if not used_by %} (none yet, so <code>options</code> is empty){% endif %}.</span>
+  </p>
+</form>
+{%- if used_by %}<p class="muted">Used by: {{ used_by|join(", ") }}</p>{% endif %}
+
+{%- if test %}
+<h2>Test run</h2>
+{%- if test.error %}<div class="msg err">{{ test.error }}</div>{% else %}
+<p><b>Result</b> <span class="muted">(this becomes the panel's data)</span></p>
+<pre>{{ test.result }}</pre>
+{%- endif %}
+{%- if test.log %}<p><b>Log</b></p><pre>{% for l in test.log %}{{ l }}
+{% endfor %}</pre>{% endif %}
+{%- endif %}
+{%- endif %}
+
+<h2>Your plugins</h2>
+<table>
+{%- for p in plugins %}
+  <tr><td><a href="/settings/plugin?name={{ p }}">{{ p }}.rhai</a></td></tr>
+{%- else %}
+  <tr><td class="muted">None yet.</td></tr>
+{%- endfor %}
+</table>
+<form method="get" action="/settings/plugin" style="margin-top:0.8rem">
+  <input type="text" name="name" placeholder="new-plugin-name" pattern="[a-z0-9][a-z0-9_\-]*" required>
+  <button class="btn light" type="submit">New plugin</button>
+</form>
+{%- endif %}
+
+<h2>What scripts can use</h2>
+<table>
+  <tr><td><code>options</code></td><td>The <code>options:</code> from the config.</td></tr>
+  <tr><td><code>get(url)</code>, <code>get(url, headers)</code></td><td>Fetch a page as text.</td></tr>
+  <tr><td><code>get_json(url)</code>, <code>get_json(url, headers)</code></td><td>Fetch and parse JSON.</td></tr>
+  <tr><td><code>post_json(url, body)</code>, <code>post_json(url, body, headers)</code></td><td>POST JSON, parse the JSON answer.</td></tr>
+  <tr><td><code>get_feed(url)</code></td><td>Fetch an RSS/Atom feed: a list of <code>#{title, source, link, epoch}</code>.</td></tr>
+  <tr><td><code>parse_json(text)</code>, <code>parse_feed(text)</code></td><td>Parse text you already have.</td></tr>
+  <tr><td><code>now()</code></td><td><code>#{epoch, year, month, day, hour, minute, weekday, date, time}</code> in your timezone.</td></tr>
+  <tr><td><code>days_until("2027-08-01")</code></td><td>Whole days until a date (negative once it's passed).</td></tr>
+  <tr><td><code>date_epoch("2027-08-01T09:30")</code></td><td>A date or date-time as Unix time.</td></tr>
+  <tr><td><code>format_number(x)</code>, <code>format_number(x, decimals)</code></td><td><code>1234.5</code> → <code>"1,234.5"</code></td></tr>
+  <tr><td><code>log(text)</code>, <code>print(text)</code></td><td>Write to the log (shown after a test run).</td></tr>
+</table>
+<p class="muted">Return a number, some text, or a list of rows like <code>#{ title: "Milk", detail: "2" }</code>.
+Limits: 20 requests and 20 seconds per run, 2 MB per response. More in docs/plugins.md on GitHub.</p>
+</body>
+</html>

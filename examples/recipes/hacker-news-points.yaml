@@ -1,0 +1,21 @@
+# Hacker News with points
+# The top Hacker News stories with their points. A script that combines two API calls, which plain http cannot do.
+# place: side
+- type: script
+  id: hn_top
+  title: Hacker News
+  every: 30m
+  options:
+    count: 5
+  code: |
+    // The top Hacker News stories with their points: two API calls combined,
+    // which plain `http` can't do.
+
+    let n = if "count" in options { options.count } else { 5 };
+    let ids = get_json("https://hacker-news.firebaseio.com/v0/topstories.json");
+    let rows = [];
+    for id in ids.extract(0, n) {
+        let s = get_json(`https://hacker-news.firebaseio.com/v0/item/${id}.json`);
+        rows.push(#{ title: s.title, detail: `${s.score} pts` });
+    }
+    rows

@@ -241,6 +241,244 @@ async fn settings_post(
     }
 }
 
+// ---------------------------------------------------------------------------
+// Script plugins: list, edit, check and test-run `plugins/*.rhai`.
+
+const NEW_PLUGIN: &str = r#"// A Glance plugin. The value of the last line is shown on the dashboard:
+// a number, some text, or a list of rows like #{ title: "Milk", detail: "2" }.
+// Settings from the config are in `options`.
+
+let t = now();
+let part = if t.hour < 12 { "morning" } else if t.hour < 18 { "afternoon" } else { "evening" };
+`Good ${part}!`
+"#;
+
+fn valid_plugin_name(n: &str) -> bool {
+    !n.is_empty()
+        && n.len() <= 40
+        && n.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && n.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+fn plugin_names(app: &App) -> Vec<String> {
+    let Some(dir) = app.plugins_dir() else {
+        return vec![];
+    };
+    let mut v: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            e.file_name()
+                .to_str()?
+                .strip_suffix(".rhai")
+                .map(str::to_string)
+        })
+        .filter(|n| valid_plugin_name(n))
+        .collect();
+    v.sort();
+    v
+}
+
+/// Integrations whose `file:` is this plugin, with their options.
+fn plugin_users(app: &App, name: &str) -> Vec<(String, serde_yaml::Value)> {
+    let rt = app.runtime();
+    let want = format!("plugins/{name}.rhai");
+    rt.config
+        .integrations
+        .iter()
+        .filter(|i| i.kind == "script")
+        .filter(|i| {
+            i.settings
+                .get("file")
+                .and_then(|f| f.as_str())
+                .is_some_and(|f| f.trim_start_matches("./") == want)
+        })
+        .map(|i| {
+            (
+                i.id().to_string(),
+                i.settings.get("options").cloned().unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+fn plugin_page(
+    app: &App,
+    name: Option<String>,
+    code: Option<String>,
+    notice: Option<String>,
+    error: Option<String>,
+    test: Option<minijinja::Value>,
+) -> Response {
+    let code = code.or_else(|| {
+        let n = name.as_ref()?;
+        Some(
+            app.plugins_dir()
+                .and_then(|d| std::fs::read_to_string(d.join(format!("{n}.rhai"))).ok())
+                .unwrap_or_else(|| NEW_PLUGIN.to_string()),
+        )
+    });
+    let used_by: Vec<String> = name
+        .as_deref()
+        .map(|n| plugin_users(app, n).into_iter().map(|(id, _)| id).collect())
+        .unwrap_or_default();
+    let ctx = context! {
+        dir => app.plugins_dir().is_some(),
+        name => name,
+        code => code,
+        notice => notice,
+        error => error,
+        test => test,
+        used_by => used_by,
+        plugins => plugin_names(app),
+    };
+    match app.render_plugin_page(ctx) {
+        Ok(html) => ([NO_STORE], Html(html)).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("template error: {e:#}"),
+        )
+            .into_response(),
+    }
+}
+
+async fn plugin_get(
+    State(app): State<Arc<App>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let name = q
+        .get("name")
+        .map(|n| n.trim().to_lowercase())
+        .filter(|n| !n.is_empty());
+    match name {
+        Some(n) if !valid_plugin_name(&n) => plugin_page(
+            &app,
+            None,
+            None,
+            None,
+            Some("Plugin names use lowercase letters, digits, - and _.".into()),
+            None,
+        ),
+        n => plugin_page(&app, n, None, None, None, None),
+    }
+}
+
+async fn plugin_post(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Form(form): Form<HashMap<String, String>>,
+) -> Response {
+    if !same_origin(&headers) {
+        return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
+    }
+    let name = form.get("name").cloned().unwrap_or_default();
+    let code = form
+        .get("code")
+        .cloned()
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    let Some(dir) = app.plugins_dir().filter(|_| valid_plugin_name(&name)) else {
+        return plugin_page(
+            &app,
+            None,
+            None,
+            None,
+            Some("Invalid plugin name, or no config file.".into()),
+            None,
+        );
+    };
+    let ast = match crate::integrations::script::check(&code) {
+        Ok(a) => a,
+        Err(e) => {
+            return plugin_page(
+                &app,
+                Some(name),
+                Some(code),
+                None,
+                Some(format!("{e:#}\nNot saved.")),
+                None,
+            );
+        }
+    };
+    if form.get("action").map(String::as_str) == Some("test") {
+        let options = plugin_users(&app, &name)
+            .into_iter()
+            .next()
+            .map(|(_, o)| o)
+            .unwrap_or_default();
+        let options = match crate::integrations::script::expand(&options) {
+            Ok(o) => o,
+            Err(e) => {
+                return plugin_page(
+                    &app,
+                    Some(name),
+                    Some(code),
+                    None,
+                    Some(format!("options: {e:#}")),
+                    None,
+                );
+            }
+        };
+        let rt = app.runtime();
+        let host = crate::integrations::script::Host::new(
+            app.http(),
+            rt.tz,
+            tokio::runtime::Handle::current(),
+        );
+        let log = host.log.clone();
+        let out = tokio::task::spawn_blocking(move || {
+            crate::integrations::script::run(&ast, &options, host)
+        })
+        .await;
+        let log: Vec<String> = log.lock().map(|l| l.clone()).unwrap_or_default();
+        let test = match out {
+            Ok(Ok(v)) => {
+                context! { result => serde_json::to_string_pretty(&v).unwrap_or_default(), log => log }
+            }
+            Ok(Err(e)) => context! { error => format!("{e:#}"), log => log },
+            Err(e) => context! { error => format!("{e}"), log => log },
+        };
+        return plugin_page(&app, Some(name), Some(code), None, None, Some(test));
+    }
+    let path = dir.join(format!("{name}.rhai"));
+    if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, &code)) {
+        return plugin_page(
+            &app,
+            Some(name),
+            Some(code),
+            None,
+            Some(format!("couldn't save: {e}")),
+            None,
+        );
+    }
+    // Integrations using this file pick up the new version.
+    let users = plugin_users(&app, &name);
+    if !users.is_empty()
+        && let Err(e) = app.reload()
+    {
+        return plugin_page(
+            &app,
+            Some(name),
+            None,
+            None,
+            Some(format!("Saved, but the config didn't reload: {e:#}")),
+            None,
+        );
+    }
+    let note = if users.is_empty() {
+        format!(
+            "Saved. To show it, add an integration with type: script and file: plugins/{name}.rhai in Settings."
+        )
+    } else {
+        "Saved. The dashboard is using the new version.".to_string()
+    };
+    plugin_page(&app, Some(name), None, Some(note), None, None)
+}
+
 fn same_origin(h: &HeaderMap) -> bool {
     let Some(origin) = h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
         return true;
@@ -344,6 +582,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/version", get(version))
         .route("/api/view", get(view_json))
         .route("/settings", get(settings_get).post(settings_post))
+        .route("/settings/plugin", get(plugin_get).post(plugin_post))
         .route(
             "/api/push/{id}",
             post(push)

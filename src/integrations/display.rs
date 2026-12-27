@@ -206,10 +206,18 @@ fn item_of(v: &Value, title: Option<&str>, detail: Option<&str>) -> Item {
             other => text_of(other),
         },
     };
-    let detail = detail
-        .and_then(|p| lookup(v, p))
-        .map(text_of)
-        .unwrap_or_default();
+    let detail = match detail {
+        Some(p) => lookup(v, p).map(text_of).unwrap_or_default(),
+        // Without a path, use an obvious field if there is one.
+        None => match v {
+            Value::Object(m) => ["detail", "value", "subtitle"]
+                .iter()
+                .find_map(|k| m.get(*k))
+                .map(text_of)
+                .unwrap_or_default(),
+            _ => String::new(),
+        },
+    };
     Item {
         title: clean(&title),
         detail: clean(&detail),
