@@ -237,3 +237,59 @@ async fn unknown_companion_is_a_clear_error() {
         "{err}"
     );
 }
+
+#[tokio::test]
+async fn custom_templates_and_css_from_the_config() {
+    let cfg = demo_config(
+        r#"
+  - type: push
+    id: note
+    templates:
+      main: '<div class="mynote">{{ p.value|upper }}</div>'
+    css: ".mynote { font-size: 3rem }"
+css: "body { font-family: serif }"
+"#,
+    );
+    let mut cfg = cfg;
+    // A bare id in the layout means the integration's main panel.
+    cfg.layout.hero = vec!["note".into()];
+    let app = App::new(cfg, None).unwrap();
+    let html = app.html(at(&app, "2026-11-17T10:40")).unwrap();
+    assert!(
+        html.contains(r#"<div class="mynote">PUSHED TEXT APPEARS HERE</div>"#),
+        "custom template not used"
+    );
+    assert!(
+        html.contains(".mynote { font-size: 3rem }")
+            && html.contains("body { font-family: serif }")
+    );
+    let page = app.page(at(&app, "2026-11-17T10:40"));
+    assert!(
+        page.regions["hero"]
+            .iter()
+            .any(|p| p.id == "note.main" && p.custom)
+    );
+}
+
+#[tokio::test]
+async fn broken_custom_templates_are_refused_when_saving() {
+    let dir = std::env::temp_dir().join(format!("glance-tpl-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.yaml");
+    let good = starter::starter_config("Europe/London");
+    std::fs::write(&path, &good).unwrap();
+    let app = App::new(Config::load(&path).unwrap(), Some(path.clone())).unwrap();
+    let bad = format!(
+        "{good}\n  - type: push\n    id: note\n    templates:\n      main: '{{{{ p.value '\n"
+    );
+    let err = format!("{:#}", app.apply_config_text(&bad).unwrap_err());
+    assert!(err.contains("template for note.main"), "{err}");
+    let bad_css = format!("{good}\ncss: '</style><script>x</script>'\n");
+    assert!(app.apply_config_text(&bad_css).is_err());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        good,
+        "config must not be saved"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}

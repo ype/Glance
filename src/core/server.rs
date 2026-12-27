@@ -117,7 +117,13 @@ async fn action(
 // ---------------------------------------------------------------------------
 // Settings
 
-fn settings_page(app: &App, text: Option<String>, error: Option<String>, saved: bool) -> Response {
+fn settings_page(
+    app: &App,
+    text: Option<String>,
+    error: Option<String>,
+    saved: bool,
+    notice: Option<String>,
+) -> Response {
     let rt = app.runtime();
     let text = text.unwrap_or_else(|| match app.config_path() {
         Some(p) => std::fs::read_to_string(p).unwrap_or_default(),
@@ -161,6 +167,8 @@ fn settings_page(app: &App, text: Option<String>, error: Option<String>, saved: 
         demo => rt.config.demo,
         statuses => statuses,
         integrations => integrations,
+        recipes => minijinja::value::Serde(super::recipes::all()),
+        notice => notice,
         logs => logs::lines().into_iter().rev().take(60).collect::<Vec<_>>(),
         remote_url => remote_url,
         has_token => rt.config.token.is_some(),
@@ -179,7 +187,7 @@ fn settings_page(app: &App, text: Option<String>, error: Option<String>, saved: 
 }
 
 async fn settings_get(State(app): State<Arc<App>>) -> Response {
-    settings_page(&app, None, None, false)
+    settings_page(&app, None, None, false, None)
 }
 
 async fn settings_post(
@@ -195,17 +203,41 @@ async fn settings_post(
         .cloned()
         .unwrap_or_default()
         .replace("\r\n", "\n");
+    // "Add" on a recipe: put it into the (possibly unsaved) text and show
+    // the result for review. Nothing is saved until the user presses Save.
+    if let Some(name) = form.get("recipe") {
+        let Some(recipe) = super::recipes::get(name) else {
+            return settings_page(
+                &app,
+                Some(text),
+                Some(format!("no recipe called {name:?}")),
+                false,
+                None,
+            );
+        };
+        return match super::recipes::add_to(&text, &recipe) {
+            Ok(new) => {
+                let note = format!(
+                    "Added “{}” below (as `{}`, in the {} area). Check the settings marked in its description, then press Save.",
+                    recipe.title, recipe.ids[0], recipe.place
+                );
+                settings_page(&app, Some(new), None, false, Some(note))
+            }
+            Err(e) => settings_page(&app, Some(text), Some(format!("{e:#}")), false, None),
+        };
+    }
     if app.config_path().is_none() {
         return settings_page(
             &app,
             Some(text),
             Some("No config file to save to.".into()),
             false,
+            None,
         );
     }
     match app.apply_config_text(&text) {
-        Ok(()) => settings_page(&app, None, None, true),
-        Err(e) => settings_page(&app, Some(text), Some(format!("{e:#}")), false),
+        Ok(()) => settings_page(&app, None, None, true, None),
+        Err(e) => settings_page(&app, Some(text), Some(format!("{e:#}")), false, None),
     }
 }
 

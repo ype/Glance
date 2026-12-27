@@ -30,6 +30,10 @@ pub struct Runtime {
     pub config: Arc<Config>,
     pub tz: Tz,
     pub instances: Vec<Arc<dyn Instance>>,
+    /// Custom templates from the config: "<id>.<panel>" → template source.
+    custom_templates: HashMap<String, String>,
+    /// CSS from the config (page-wide and per integration).
+    extra_css: String,
     tasks: Vec<JoinHandle<()>>,
 }
 
@@ -59,6 +63,8 @@ pub struct Page {
     pub demo: bool,
     pub regions: BTreeMap<&'static str, Vec<PlacedPanel>>,
     pub warnings: Vec<String>,
+    /// Changes when templates or CSS in the config change, so the screen redraws.
+    pub style: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -69,6 +75,8 @@ pub struct PlacedPanel {
     pub grow: bool,
     pub attach: bool,
     pub scroll: bool,
+    /// Uses a template from the config instead of the built-in one.
+    pub custom: bool,
     /// Rendered HTML (filled in by `App::html`).
     pub html: String,
 }
@@ -103,6 +111,8 @@ impl App {
                 config: Arc::new(Config::default()),
                 tz: chrono_tz::UTC,
                 instances: vec![],
+                custom_templates: HashMap::new(),
+                extra_css: String::new(),
                 tasks: vec![],
             })),
         });
@@ -151,7 +161,31 @@ impl App {
                 &config,
             )?);
         }
+        // Templates and CSS written in the config: compiled now, so a mistake
+        // is reported when saving rather than as a broken panel.
+        let mut custom_templates = HashMap::new();
+        let mut extra_css = String::new();
+        for ic in &config.integrations {
+            for (panel, src) in &ic.templates {
+                let name = format!("{}.{panel}", ic.id());
+                self.env
+                    .template_from_named_str("custom.html", src)
+                    .map_err(|e| anyhow::anyhow!("template for {name}: {e}"))?;
+                custom_templates.insert(name, src.clone());
+            }
+            if let Some(css) = &ic.css {
+                extra_css.push_str(&format!("/* {} */\n{css}\n", ic.id()));
+            }
+        }
+        if let Some(css) = &config.css {
+            extra_css.push_str(&format!("/* page */\n{css}\n"));
+        }
+        if extra_css.contains("</") {
+            anyhow::bail!("css can't contain \"</\"");
+        }
         Ok(Runtime {
+            custom_templates,
+            extra_css,
             config: Arc::new(config),
             tz,
             instances,
@@ -293,6 +327,8 @@ impl App {
         let layout = view.map_or_else(|| cfg.layout.clone(), |v| v.layout.apply(&cfg.layout));
 
         let mut by_id: HashMap<String, PlacedPanel> = HashMap::new();
+        // A bare integration id in the layout means its first (main) panel.
+        let mut first_panel: HashMap<String, String> = HashMap::new();
         let mut warnings = Vec::new();
         let mut next_change = time::next_day(now);
         // Switch views on time, even if no data changes.
@@ -320,6 +356,10 @@ impl App {
                     next_change = t;
                 }
                 let id = format!("{}.{}", inst.id(), p.name);
+                first_panel
+                    .entry(inst.id().to_string())
+                    .or_insert_with(|| id.clone());
+                let custom = rt.custom_templates.contains_key(&id);
                 by_id.insert(
                     id.clone(),
                     PlacedPanel {
@@ -329,6 +369,7 @@ impl App {
                         grow: p.grow,
                         attach: p.attach,
                         scroll: p.scroll && p.grow,
+                        custom,
                         html: String::new(),
                     },
                 );
@@ -338,7 +379,16 @@ impl App {
         for (name, ids) in layout.regions() {
             regions.insert(
                 name,
-                ids.iter().filter_map(|id| by_id.get(id).cloned()).collect(),
+                ids.iter()
+                    .filter_map(|id| {
+                        let full = if id.contains('.') {
+                            Some(id)
+                        } else {
+                            first_panel.get(id)
+                        };
+                        full.and_then(|f| by_id.get(f)).cloned()
+                    })
+                    .collect(),
             );
         }
 
@@ -357,29 +407,47 @@ impl App {
             demo: cfg.demo,
             regions,
             warnings,
+            style: {
+                let mut h = DefaultHasher::new();
+                rt.extra_css.hash(&mut h);
+                let mut t: Vec<_> = rt.custom_templates.iter().collect();
+                t.sort();
+                t.hash(&mut h);
+                format!("{:016x}", h.finish())
+            },
         };
         page.version = version_of(&page);
         page
     }
 
     pub fn html(&self, now: DateTime<Tz>) -> anyhow::Result<String> {
+        let rt = self.runtime();
         let mut page = self.page(now);
         for panels in page.regions.values_mut() {
             for p in panels.iter_mut() {
-                p.html = self.render_panel(p);
+                p.html = self.render_panel(p, rt.custom_templates.get(&p.id).map(String::as_str));
             }
         }
+        let css = format!("{}\n{}", self.css, rt.extra_css);
         Ok(self
             .env
             .get_template("page.html")?
-            .render(context! { v => minijinja::value::Serde(&page), css => &self.css })?)
+            .render(context! { v => minijinja::value::Serde(&page), css => css })?)
     }
 
-    fn render_panel(&self, p: &PlacedPanel) -> String {
-        let r = self.env.get_template(p.template).and_then(|t| {
-            let instance = p.id.rsplit_once('.').map_or(p.id.as_str(), |(i, _)| i);
-            t.render(context! { p => minijinja::value::Serde(&p.data), id => &p.id, instance => instance })
-        });
+    fn render_panel(&self, p: &PlacedPanel, custom: Option<&str>) -> String {
+        let instance = p.id.rsplit_once('.').map_or(p.id.as_str(), |(i, _)| i);
+        let ctx =
+            context! { p => minijinja::value::Serde(&p.data), id => &p.id, instance => instance };
+        // Custom templates are named *.html so values are HTML-escaped: data
+        // from an API can't inject markup or scripts into the page.
+        let r = match custom {
+            Some(src) => self.env.render_named_str("custom.html", src, ctx),
+            None => self
+                .env
+                .get_template(p.template)
+                .and_then(|t| t.render(ctx)),
+        };
         match r {
             Ok(html) => html,
             Err(e) => {

@@ -1,0 +1,14 @@
+# Home Assistant sensor
+# Any Home Assistant entity, such as a temperature sensor. Create a long-lived access token (your profile → Security) and put it in the HA_TOKEN environment variable, or paste it in place of ${HA_TOKEN}. Change the address and entity id to yours.
+# place: side
+- type: http
+  id: living_room
+  url: http://homeassistant.local:8123/api/states/sensor.living_room_temperature
+  headers:
+    Authorization: Bearer ${HA_TOKEN}
+  every: 5m
+  title: Living room
+  value: state
+  show: number
+  decimals: 1
+  suffix: "°"

@@ -1,5 +1,9 @@
 # Writing an integration
 
+> **Check first whether you need code at all.** Most APIs, feeds and phone
+> automations can be shown with the `http`, `rss` and `push` integrations
+> and a few lines of config: see [no-code.md](no-code.md).
+
 An integration is **one Rust file and one or more templates**. It answers two
 questions:
 
@@ -243,6 +247,9 @@ These are outlines, not shipped code.
 
 ### Stock ticker
 
+For one price, the `http` integration is enough (see the *Stock price*
+recipe). A Rust integration makes sense for a multi-symbol ticker strip.
+
 Free keyless quote endpoints are unofficial and rate-limited, so use an API
 with a free key, such as Finnhub, Alpha Vantage or Twelve Data.
 
@@ -275,7 +282,7 @@ Gmail needs OAuth, so the integration stores a **refresh token**:
 
 ### Others that fit the pattern
 
-RSS/Atom headlines, Todoist / Things / Linear tasks, Home Assistant sensors,
-public transport departures, bin collection days, a "word of the day", or
-your own `GET /status.json`. Anything you can fetch every few minutes and
-describe as a small list or number.
+Todoist / Things / Linear tasks, public transport departures, bin collection
+days. Anything you can fetch every few minutes and describe as a small list
+or number. Many of these work with `http` alone; write Rust when you need
+logic the config can't express.

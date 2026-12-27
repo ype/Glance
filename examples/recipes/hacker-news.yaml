@@ -1,0 +1,9 @@
+# Hacker News
+# The Hacker News front page.
+# place: side
+- type: rss
+  id: hn
+  title: Hacker News
+  feeds:
+    - https://news.ycombinator.com/rss
+  limit: 5

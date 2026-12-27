@@ -1,0 +1,7 @@
+# Message board
+# A note for the household: send any text to the push URL shown in Settings (from a Shortcut, Home Assistant, or curl) and it appears on the screen.
+# place: hero
+- type: push
+  id: note
+  title: Note
+  show: text

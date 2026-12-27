@@ -4,6 +4,7 @@ pub mod app;
 pub mod config;
 pub mod http;
 pub mod logs;
+pub mod recipes;
 pub mod server;
 pub mod source;
 pub mod starter;

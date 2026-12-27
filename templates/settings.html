@@ -27,6 +27,13 @@ summary { cursor: pointer; font-weight: 700; }
 .muted { color: #555; }
 td.push { border-bottom: 1px solid #bbb; padding-bottom: 0.6rem; }
 td.push code { word-break: break-all; }
+.recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.7rem; }
+.recipe { border: 2px solid #000; border-radius: 6px; padding: 0.6rem 0.8rem; display: flex; flex-direction: column; }
+.recipe b { font-size: 1.05rem; }
+.recipe p { margin: 0.25rem 0 0.6rem; font-size: 0.9rem; flex: 1; }
+.recipe details { margin: 0 0 0.5rem; }
+.recipe .row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.recipe .btn { padding: 0.35rem 1rem; }
 </style>
 </head>
 <body>
@@ -35,6 +42,7 @@ td.push code { word-break: break-all; }
   <a class="btn light" href="/">Back to dashboard</a>
 </div>
 
+{%- if notice %}<div class="msg">{{ notice }}</div>{% endif %}
 {%- if saved %}<div class="msg">Saved. The dashboard has reloaded with the new settings.</div>{% endif %}
 {%- if error %}<div class="msg err">Not saved — please fix this:
 
@@ -49,8 +57,8 @@ td.push code { word-break: break-all; }
 </div>
 {%- endif %}
 
-<h2>Configuration</h2>
-<form method="post" action="/settings">
+<h2 id="config">Configuration</h2>
+<form id="cfg" method="post" action="/settings">
   <textarea name="config" spellcheck="false" autocapitalize="off" autocomplete="off">{{ config_text }}</textarea>
   <p>{% if can_save %}<button class="btn" type="submit">Save</button> <span class="muted">Checked before saving; a broken config is never applied.</span>{% else %}<span class="muted">Read-only: no config file.</span>{% endif %}</p>
 </form>
@@ -72,8 +80,22 @@ td.push code { word-break: break-all; }
   {%- endfor %}
 </table>
 
+<h2>Recipes</h2>
+<p class="muted">Ready-made additions. <b>Add</b> puts one into the configuration above for you to check; nothing changes until you press Save. More in <code>examples/recipes</code> on GitHub — or share your own.</p>
+<div class="recipes">
+{%- for r in recipes %}
+  <div class="recipe">
+    <b>{{ r.title }}</b>
+    <p>{{ r.description }}</p>
+    <details><summary class="muted">Show the settings</summary><pre>{{ r.yaml }}</pre></details>
+    {%- if can_save %}<div class="row"><span class="muted">adds <code>{{ r.ids[0] }}</code> to {{ r.place }}</span><button class="btn" type="submit" form="cfg" formaction="/settings#config" name="recipe" value="{{ r.name }}">Add</button></div>{% endif %}
+  </div>
+{%- endfor %}
+</div>
+
 <h2>Available integrations</h2>
-<p class="muted">Add an entry under <code>integrations:</code>, then place its panels in <code>layout:</code> as <code>&lt;id&gt;.&lt;panel&gt;</code>.</p>
+<p class="muted">Add an entry under <code>integrations:</code>, then place it in <code>layout:</code> by its id (its main panel) or as <code>&lt;id&gt;.&lt;panel&gt;</code>.
+Any integration can be restyled with <code>templates:</code> and <code>css:</code>; see <a href="/api/view">the data each panel gets</a> (the <code>data</code> of each panel is <code>p</code> in a template).</p>
 {%- for i in integrations %}
 <details>
   <summary>{{ i.kind }}</summary>

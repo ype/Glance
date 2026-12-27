@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "glance"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -430,6 +430,7 @@ dependencies = [
  "minijinja",
  "rand",
  "reqwest",
+ "roxmltree",
  "rrule",
  "rustls",
  "rustls-native-certs",
@@ -1041,6 +1042,15 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
