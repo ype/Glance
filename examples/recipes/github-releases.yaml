@@ -1,0 +1,9 @@
+# GitHub releases
+# New releases of a project on GitHub. Change the owner and repository in the URL; add more feeds to follow several projects.
+# place: side
+- type: rss
+  id: releases
+  title: Releases
+  feeds:
+    - https://github.com/rust-lang/rust/releases.atom
+  limit: 4

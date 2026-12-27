@@ -1,0 +1,15 @@
+{%- if p.title %}<div class="label">{{ p.title }}</div>{% endif %}
+{%- if p.kind == "number" %}
+<div class="dp-number num">{{ p.value }}</div>
+{%- elif p.kind == "text" %}
+<div class="dp-text">{{ p.value }}</div>
+{%- else %}
+<div class="dp-list">
+{%- for i in p.items %}
+  <div class="dp-item fit"><span class="dp-title">{{ i.title }}</span>{% if i.detail %}<span class="dp-detail num">{{ i.detail }}</span>{% endif %}</div>
+{%- else %}
+  <div class="empty">Nothing to show.</div>
+{%- endfor %}
+  <div class="more" data-more="{{ p.more }}"{% if not p.more %} style="display:none"{% endif %}>+{{ p.more }} more</div>
+</div>
+{%- endif %}

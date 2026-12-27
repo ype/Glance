@@ -1,0 +1,10 @@
+# Bitcoin price
+# The current Bitcoin price in US dollars from CoinGecko, every 15 minutes. No key needed. Change ids and vs_currencies for other coins or currencies.
+# place: header
+- type: http
+  id: bitcoin
+  url: https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd
+  every: 15m
+  title: Bitcoin
+  value: bitcoin.usd
+  prefix: "$"

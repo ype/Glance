@@ -1,0 +1,11 @@
+# People in space
+# Who is in space right now, and on which craft, from Open Notify. No key needed.
+# place: side
+- type: http
+  id: space
+  url: http://api.open-notify.org/astros.json
+  every: 12h
+  title: In space now
+  items: people
+  item_title: name
+  item_detail: craft

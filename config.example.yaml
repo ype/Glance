@@ -76,3 +76,13 @@ integrations:
   # - type: bluesky
   #   accounts: [bsky.app]
   #   limit: 6
+
+  # Anything else, no code: a value or list from any JSON API (also `rss` for
+  # feeds and `push` for data your phone sends). More in Settings → Recipes
+  # and docs/no-code.md. Put `bitcoin` in the layout to show it.
+  # - type: http
+  #   id: bitcoin
+  #   url: https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd
+  #   title: Bitcoin
+  #   value: bitcoin.usd
+  #   prefix: "$"

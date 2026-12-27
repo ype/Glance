@@ -275,3 +275,48 @@ integrations:
     assert!(sat.contains("nowmark pet"));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[tokio::test]
+async fn generic_push_shows_text_numbers_and_lists_safely() {
+    let dir = temp_dir("generic");
+    let path = dir.join("config.yaml");
+    std::fs::write(
+        &path,
+        "timezone: Europe/London\ntoken: s3cret\nlayout:\n  hero: [note]\n  side: [steps, shopping]\nintegrations:\n  - type: push\n    id: note\n    title: Note\n  - type: push\n    id: steps\n    show: number\n  - type: push\n    id: shopping\n    show: list\n",
+    )
+    .unwrap();
+    let app = app_in(&dir);
+    for (id, body) in [
+        ("note", "Bins out tonight <script>alert(1)</script>"),
+        ("steps", "12345"),
+        ("shopping", "Milk\nEggs\n\nBread\n"),
+    ] {
+        let (status, msg) = send(
+            app.clone(),
+            "192.168.1.50",
+            &format!("/api/push/{id}?token=s3cret"),
+            body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{id}: {msg}");
+    }
+    let page = html(&app);
+    assert!(
+        page.contains("Bins out tonight &lt;script&gt;"),
+        "pushed text must be escaped"
+    );
+    assert!(!page.contains("<script>alert"));
+    assert!(page.contains("12,345"));
+    assert!(page.contains("Milk") && page.contains("Eggs") && page.contains("Bread"));
+    // A number integration rejects text, keeping the last good value.
+    let (status, _) = send(
+        app.clone(),
+        "192.168.1.50",
+        "/api/push/steps?token=s3cret",
+        "lots",
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(html(&app).contains("12,345"));
+    std::fs::remove_dir_all(&dir).ok();
+}

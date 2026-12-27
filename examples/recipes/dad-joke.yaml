@@ -1,0 +1,9 @@
+# Dad joke
+# A random dad joke from icanhazdadjoke.com, every three hours. No key needed.
+# place: side
+- type: http
+  id: joke
+  url: https://icanhazdadjoke.com/
+  every: 3h
+  title: Joke
+  value: joke

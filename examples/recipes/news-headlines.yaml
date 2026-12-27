@@ -1,0 +1,9 @@
+# News headlines
+# The latest BBC News headlines. Swap in any RSS or Atom feed, or list several to merge them.
+# place: main
+- type: rss
+  id: news
+  title: News
+  feeds:
+    - https://feeds.bbci.co.uk/news/rss.xml
+  limit: 6

@@ -26,6 +26,8 @@ pub struct Config {
     /// the device itself.
     pub token: Option<String>,
     pub layout: Layout,
+    /// Extra CSS for the whole page, e.g. to change fonts or sizes.
+    pub css: Option<String>,
     pub integrations: Vec<IntegrationConfig>,
     /// Variants that switch on by day/time, e.g. a weekend view.
     pub views: Vec<super::views::View>,
@@ -47,6 +49,7 @@ impl Default for Config {
             demo: false,
             token: None,
             layout: Layout::default(),
+            css: None,
             integrations: vec![],
             views: vec![],
             base_dir: PathBuf::from("."),
@@ -115,6 +118,14 @@ pub struct IntegrationConfig {
     pub kind: String,
     /// Defaults to the type. Needed when you use the same type twice.
     pub id: Option<String>,
+    /// Custom templates for this integration's panels, by panel name
+    /// (e.g. `main`, `agenda`). They replace the built-in look; the panel's
+    /// data is available as `p` (see /api/view for what's in it).
+    #[serde(default)]
+    pub templates: BTreeMap<String, String>,
+    /// Extra CSS added to the page for this integration.
+    #[serde(default)]
+    pub css: Option<String>,
     #[serde(flatten)]
     pub settings: BTreeMap<String, serde_yaml::Value>,
 }

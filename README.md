@@ -13,7 +13,9 @@ From top to bottom: date, clock and weather; **now / next**; the shape of your
 day as a bar with a "you are here" marker (and, if you like, a little pixel-art
 pig walking along it); today's agenda; to-dos or reminders; tomorrow; and an
 hourly forecast. Each part is a panel from an **integration**, and you choose
-which panels go where. Adding a new integration (Gmail, Bluesky, stocks…)
+which panels go where. Most additions need **no code at all**: pick a
+[recipe](examples/recipes) in Settings, or point the `http`, `rss` or `push`
+integrations at any API, feed or phone automation. Anything more involved
 takes one Rust file and a template.
 
 ## Two ways to run it
@@ -101,7 +103,7 @@ timezone: Europe/London
 place: London
 token: some-long-random-string      # needed by other machines (once; then a cookie)
 
-layout:                             # <integration id>.<panel>
+layout:                             # <integration id> or <id>.<panel>
   header: [weather.now]
   hero: [calendar.focus]
   timeline: [calendar.daybar]
@@ -130,6 +132,9 @@ integrations:
 | `tasks` | `list` | `items:` in the config, or a markdown checklist `file:` (`- [ ] todo`, `- [ ] ! pinned`). |
 | `bluesky` | `feed` | Recent posts from `accounts:` or a `feed:`. Uses the public API, no login. |
 | `reminders` | `list` | Apple Reminders, sent from your iPhone by a Shortcut. See [iOS Reminders](#ios-reminders). |
+| `http` | `main` | **Any JSON API, no code:** pick a value or list with a path like `data.price`. See [Adding things without code](#adding-things-without-code). |
+| `rss` | `headlines` | Headlines from RSS or Atom feeds: news, blogs, podcasts, YouTube, GitHub releases. |
+| `push` | `main` | Shows text, a number or a list sent by your phone, Home Assistant or a script. |
 
 Where to find your calendar's iCal link:
 
@@ -140,7 +145,7 @@ Where to find your calendar's iCal link:
 | iCloud | Calendar app → share icon → **Public Calendar** (`webcal://` works) |
 
 The same `type` can be used more than once: give each an `id:` and refer to
-its panels as `<id>.<panel>`.
+its panels as `<id>.<panel>`, or just `<id>` for its main panel.
 
 ### iOS Reminders
 
@@ -314,9 +319,35 @@ The config holds secrets: calendar links are effectively passwords.
 - The settings form rejects cross-site submissions. URLs are never written
   to logs, and fetch errors have URLs stripped.
 
-## Adding an integration
+## Adding things without code
 
-See **[docs/integrations.md](docs/integrations.md)**. In short:
+Settings → **Recipes** has ready-made additions: Bitcoin and exchange rates,
+a stock price, quote of the day, news and Hacker News headlines, YouTube and
+GitHub releases, a Home Assistant sensor, steps from your phone, a household
+message board, and more. Tap **Add**, check the snippet it puts into your
+config, and Save.
+
+Or write your own in a few lines. Any JSON API:
+
+```yaml
+- type: http
+  id: bitcoin
+  url: https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd
+  title: Bitcoin
+  value: bitcoin.usd        # the path to the number in the API's answer
+  prefix: "$"
+```
+
+Then add `bitcoin` to a region in `layout:`. Any panel, built-in ones
+included, can also get its own look with a `templates:` and `css:` block.
+
+**[docs/no-code.md](docs/no-code.md)** covers `http`, `rss`, `push`, custom
+templates and CSS, and how to share a recipe.
+
+## Adding an integration in Rust
+
+For things that need real logic (OAuth, combining APIs, tap actions), see
+**[docs/integrations.md](docs/integrations.md)**. In short:
 
 1. Write `src/integrations/<name>.rs`: a config struct, a `fetch()` that
    returns your data, and a `panels()` that turns data into panels.

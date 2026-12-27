@@ -1,0 +1,10 @@
+# Exchange rates
+# Today's rates for one pound in euros and dollars, from the European Central Bank via Frankfurter. No key needed. Change base and symbols to suit.
+# place: side
+- type: http
+  id: rates
+  url: https://api.frankfurter.dev/v1/latest?base=GBP&symbols=EUR,USD,JPY
+  every: 6h
+  title: £1 buys
+  items: rates
+  decimals: 2

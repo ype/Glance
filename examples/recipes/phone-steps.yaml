@@ -1,0 +1,8 @@
+# Steps from your phone
+# Today's step count, sent from your iPhone by a Shortcut automation: Get Health samples (Steps, today) → Calculate Statistics (Sum) → Get Contents of URL (POST the number to the push URL shown in Settings). Works the same from Android (e.g. Tasker) or any script.
+# place: side
+- type: push
+  id: steps
+  title: Steps today
+  show: number
+  stale_after: 6h

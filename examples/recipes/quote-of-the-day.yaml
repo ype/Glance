@@ -1,0 +1,14 @@
+# Quote of the day
+# A new quote every day from ZenQuotes, with its author underneath. No key needed. Also an example of a custom template: p.raw is the API's whole answer.
+# place: hero
+- type: http
+  id: quote
+  url: https://zenquotes.io/api/today
+  every: 6h
+  title: Quote of the day
+  value: "[0].q"
+  templates:
+    main: |
+      <div class="label">{{ p.title }}</div>
+      <div class="dp-text">“{{ p.value }}”</div>
+      <div class="muted">— {{ p.raw[0].a }}</div>

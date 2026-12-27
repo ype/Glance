@@ -1,0 +1,9 @@
+# YouTube channel
+# New videos from a YouTube channel. Find the channel id on the channel's page (Share channel → Copy channel ID) and put it in the URL.
+# place: side
+- type: rss
+  id: youtube
+  title: New videos
+  feeds:
+    - https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q
+  limit: 4

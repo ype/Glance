@@ -1,0 +1,11 @@
+# Stock price
+# A share price from Finnhub. Needs a free API key from finnhub.io: put it in the FINNHUB_TOKEN environment variable, or paste it in place of ${FINNHUB_TOKEN}.
+# place: side
+- type: http
+  id: stock
+  url: https://finnhub.io/api/v1/quote?symbol=AAPL&token=${FINNHUB_TOKEN}
+  every: 15m
+  title: Apple (AAPL)
+  value: c
+  prefix: "$"
+  decimals: 2

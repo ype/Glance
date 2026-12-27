@@ -1,0 +1,13 @@
+<div class="label">{{ p.title }}</div>
+<div class="rss-list{% if p.scroll %} scroll-area{% endif %}">
+{%- for i in p.items %}
+  <div class="rss-item fit">
+    <div class="rss-title clamp2">{{ i.title }}</div>
+    <div class="rss-meta muted">{% if i.source %}{{ i.source }} · {% endif %}{% if i.epoch %}<span data-ago="{{ i.epoch }}"></span>{% endif %}</div>
+  </div>
+{%- else %}
+  <div class="empty">No headlines.</div>
+{%- endfor %}
+  <div class="more" data-more="{{ p.more }}"{% if not p.more %} style="display:none"{% endif %}>+{{ p.more }} more</div>
+</div>
+{%- if p.scroll %}<div class="rss-below" data-scroll-hint style="display:none"></div>{% endif %}
