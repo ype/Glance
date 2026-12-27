@@ -9,6 +9,8 @@ same in the Android app on the tablet.
 - **`http`:** show a number, a line of text or a list from any JSON API.
 - **`rss`:** headlines from any RSS or Atom feed.
 - **`push`:** show whatever your phone, Home Assistant or a script sends.
+- **`script`:** a few lines of sandboxed script when you need logic; see
+  [plugins.md](plugins.md).
 - **Custom looks:** restyle any panel with your own template and CSS.
 
 Place what you add in `layout:` by its `id`, for example `side: [tasks.list,
@@ -123,7 +125,7 @@ panel's look with its own template, and add CSS:
     main: |
       <div class="label">Quote of the day</div>
       <div class="dp-text">“{{ p.value }}”</div>
-      <div class="muted">— {{ p.raw[0].a }}</div>
+      {% if p.raw[0] %}<div class="muted">— {{ p.raw[0].a }}</div>{% endif %}
   css: |
     .dp-text { font-style: italic; }
 ```
@@ -147,6 +149,8 @@ css: |
     `detail`), `p.more` and `p.raw` (the whole API answer).
   - For `rss`: `p.title`, `p.items` (each with `title`, `source`, `link` and
     `epoch`) and `p.more`.
+- Guard anything that might be missing with `{% if … %}`: while Glance shows
+  demo data, or before the first fetch, `p.raw` won't have the API's shape.
 - Values are **HTML-escaped**, so data from an API can't break the page or
   run scripts. Templates are checked when you save, so a typo is reported
   straight away instead of showing a broken panel.
@@ -182,8 +186,9 @@ its panel: `header`, `hero`, `timeline`, `main`, `side` or `strip`. Add the
 file name to the list in [`src/core/recipes.rs`](../src/core/recipes.rs) and
 open a pull request. A test checks that every recipe is listed and valid.
 
-## When you do need code
+## When you need logic
 
-Write a Rust integration when you need logic: combining several APIs, OAuth
-(like Gmail), state between fetches, or tap actions. See
-[integrations.md](integrations.md).
+- **A few lines of script** handle combining APIs, calculations and
+  filtering, and you can write them on the tablet: see [plugins.md](plugins.md).
+- **A Rust integration** is for OAuth (like Gmail), state between fetches,
+  or tap actions: see [integrations.md](integrations.md).

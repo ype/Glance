@@ -1,0 +1,28 @@
+# Countdown
+# Days until the dates you list under options, soonest first: holidays, birthdays, deadlines. A small script, so it is easy to change.
+# place: side
+- type: script
+  id: countdown
+  title: Countdown
+  every: 1h
+  options:
+    events:
+      Summer holiday: 2027-08-01
+      New Year: 2027-01-01
+    hide_after: 1
+  code: |
+    // Days until the dates in `options.events`, soonest first.
+
+    let keep = if "hide_after" in options { options.hide_after } else { 0 };
+    let rows = [];
+    for name in options.events.keys() {
+        let days = days_until(options.events[name]);
+        if days < -keep { continue; }
+        let when = if days == 0 { "today" }
+            else if days == 1 { "tomorrow" }
+            else if days < 0 { `${-days} days ago` }
+            else { `${days} days` };
+        rows.push(#{ title: name, detail: when, days: days });
+    }
+    rows.sort(|a, b| a.days - b.days);
+    rows

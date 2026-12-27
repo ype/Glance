@@ -13,6 +13,7 @@ pub mod http;
 pub mod push;
 pub mod reminders;
 pub mod rss;
+pub mod script;
 pub mod tasks;
 pub mod weather;
 
@@ -28,4 +29,6 @@ pub static REGISTRY: &[Registration] = &[
     register::<http::Http>(),
     register::<rss::Rss>(),
     register::<push::Push>(),
+    // Script plugins: a few lines of Rhai, loaded at runtime.
+    register::<script::Script>(),
 ];

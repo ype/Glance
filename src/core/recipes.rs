@@ -30,6 +30,9 @@ pub const FILES: &[(&str, &str)] = recipes![
     "github-releases",
     "phone-steps",
     "message-board",
+    "countdown",
+    "bin-day",
+    "hacker-news-points",
 ];
 
 #[derive(Debug, Clone, Serialize)]

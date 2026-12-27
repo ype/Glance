@@ -1,6 +1,6 @@
 [package]
 name = "glance"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 
 [lib]
@@ -27,6 +27,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 webpki-roots = "1.0.12"
 roxmltree = "0.21.3"
+rhai = { version = "1.28.0", features = ["sync", "serde"] }
 
 [profile.release]
 strip = true

@@ -95,6 +95,7 @@ impl App {
             include_str!("../../templates/settings.html"),
         )?;
         env.add_template("macros.html", include_str!("../../templates/macros.html"))?;
+        env.add_template("plugin.html", include_str!("../../templates/plugin.html"))?;
         let mut css = String::new();
         for r in registry() {
             for (name, src) in r.templates {
@@ -459,6 +460,31 @@ impl App {
 
     pub fn render_settings(&self, ctx: minijinja::Value) -> anyhow::Result<String> {
         Ok(self.env.get_template("settings.html")?.render(ctx)?)
+    }
+
+    pub fn render_plugin_page(&self, ctx: minijinja::Value) -> anyhow::Result<String> {
+        Ok(self.env.get_template("plugin.html")?.render(ctx)?)
+    }
+
+    /// Where script plugins live: `plugins/` next to the config file.
+    pub fn plugins_dir(&self) -> Option<PathBuf> {
+        self.config_path()
+            .and_then(|p| p.parent().map(|d| d.join("plugins")))
+    }
+
+    /// Re-apply the config file as it is on disk, e.g. after a plugin it
+    /// uses has changed.
+    pub fn reload(&self) -> anyhow::Result<()> {
+        let path = self
+            .config_path()
+            .ok_or_else(|| anyhow::anyhow!("no config file"))?;
+        let text = std::fs::read_to_string(path)?;
+        self.apply_config_text(&text)
+    }
+
+    /// The HTTP client, for test runs of plugins.
+    pub fn http(&self) -> reqwest::Client {
+        self.http.clone()
     }
 }
 

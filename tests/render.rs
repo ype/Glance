@@ -293,3 +293,32 @@ async fn broken_custom_templates_are_refused_when_saving() {
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[tokio::test]
+async fn every_recipe_builds_and_renders() {
+    // Recipes that need a key read it from the environment.
+    // SAFETY: no other test reads these variables.
+    unsafe {
+        std::env::set_var("FINNHUB_TOKEN", "test");
+        std::env::set_var("HA_TOKEN", "test");
+    }
+    use glance::core::recipes;
+    let mut text = starter::starter_config("Europe/London");
+    for r in recipes::all() {
+        text = recipes::add_to(&text, &r).unwrap_or_else(|e| panic!("{}: {e:#}", r.name));
+        let cfg =
+            Config::parse(&text, Path::new(".")).unwrap_or_else(|e| panic!("{}: {e:#}", r.name));
+        let app = App::new(cfg, None).unwrap_or_else(|e| panic!("{}: {e:#}", r.name));
+        let html = app.html(at(&app, "2026-11-17T10:40")).unwrap();
+        assert!(!html.contains("failed to render"), "{}", r.name);
+        let placed = app.page(at(&app, "2026-11-17T10:40"));
+        assert!(
+            placed.regions[r.place.as_str()]
+                .iter()
+                .any(|p| p.id.starts_with(&format!("{}.", r.ids[0]))),
+            "{}: panel not placed",
+            r.name
+        );
+    }
+    assert_eq!(recipes::all().len(), recipes::FILES.len());
+}
