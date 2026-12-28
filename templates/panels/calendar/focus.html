@@ -1,6 +1,6 @@
 <div class="focus">
   {%- for r in p.now %}
-  <div class="f-row">
+  <div class="f-row" style="--ev:{{ r.color }}">
     <div class="label">Now · <span class="num" data-until="{{ r.end_epoch }}" data-mode="left"></span></div>
     <div class="f-title">{{ r.title }}</div>
     <div class="f-meta num">until {{ r.end_str }}{% if r.location %} · {{ r.location }}{% endif %}</div>
@@ -10,7 +10,7 @@
   <div class="f-row"><div class="f-idle">{{ p.idle_text }}</div></div>
   {%- endif %}
   {%- if p.next %}
-  <div class="f-row{% if p.now %} f-sub{% endif %}">
+  <div class="f-row{% if p.now %} f-sub{% endif %}" style="--ev:{{ p.next.color }}">
     <div class="label">{% if not p.now and p.idle_text == "Free" %}Free · {% endif %}Next <span class="num" data-until="{{ p.next.start_epoch }}" data-mode="in"></span></div>
     <div class="f-title">{{ p.next.title }}</div>
     <div class="f-meta num">{{ p.next.time }}{% if p.next.location %} · {{ p.next.location }}{% endif %}</div>

@@ -23,6 +23,34 @@ use super::{logs, time};
 struct AtQuery {
     /// Preview at a given local time, e.g. `?at=2026-11-17T10:40`.
     at: Option<String>,
+    /// This screen's type and theme (see `core::display`).
+    screen: Option<String>,
+    screen_hint: Option<String>,
+    theme: Option<String>,
+}
+
+impl AtQuery {
+    /// The screen's choices: from the address, with the Android app's guess
+    /// also kept in a cookie so it survives links that drop the query.
+    fn look(&self, headers: &HeaderMap) -> super::display::Request {
+        let cookie_hint = || {
+            headers
+                .get_all(header::COOKIE)
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .flat_map(|v| v.split(';'))
+                .find_map(|c| {
+                    c.trim()
+                        .strip_prefix("glance_screen_hint=")
+                        .map(str::to_string)
+                })
+        };
+        super::display::Request {
+            screen: self.screen.clone(),
+            screen_hint: self.screen_hint.clone().or_else(cookie_hint),
+            theme: self.theme.clone(),
+        }
+    }
 }
 
 fn resolve_now(app: &App, q: &AtQuery) -> chrono::DateTime<Tz> {
@@ -35,8 +63,12 @@ fn resolve_now(app: &App, q: &AtQuery) -> chrono::DateTime<Tz> {
 
 const NO_STORE: (header::HeaderName, &str) = (header::CACHE_CONTROL, "no-store");
 
-async fn index(State(app): State<Arc<App>>, Query(q): Query<AtQuery>) -> Response {
-    match app.html(resolve_now(&app, &q)) {
+async fn index(
+    State(app): State<Arc<App>>,
+    Query(q): Query<AtQuery>,
+    headers: HeaderMap,
+) -> Response {
+    match app.html_for(resolve_now(&app, &q), &q.look(&headers)) {
         Ok(html) => ([NO_STORE], Html(html)).into_response(),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -46,14 +78,26 @@ async fn index(State(app): State<Arc<App>>, Query(q): Query<AtQuery>) -> Respons
     }
 }
 
-async fn version(State(app): State<Arc<App>>, Query(q): Query<AtQuery>) -> Response {
-    let p = app.page(resolve_now(&app, &q));
+async fn version(
+    State(app): State<Arc<App>>,
+    Query(q): Query<AtQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let p = app.page_for(resolve_now(&app, &q), &q.look(&headers));
     let body = serde_json::json!({ "version": p.version, "next_change": p.next_change_epoch, "now": p.now_epoch });
     ([NO_STORE], Json(body)).into_response()
 }
 
-async fn view_json(State(app): State<Arc<App>>, Query(q): Query<AtQuery>) -> Response {
-    ([NO_STORE], Json(app.page(resolve_now(&app, &q)))).into_response()
+async fn view_json(
+    State(app): State<Arc<App>>,
+    Query(q): Query<AtQuery>,
+    headers: HeaderMap,
+) -> Response {
+    (
+        [NO_STORE],
+        Json(app.page_for(resolve_now(&app, &q), &q.look(&headers))),
+    )
+        .into_response()
 }
 
 // ---------------------------------------------------------------------------
@@ -517,7 +561,13 @@ async fn guard(
     req: Request,
     next: Next,
 ) -> Response {
-    if is_local(peer.ip()) {
+    // Public assets: no personal data, and home-screen installs fetch them
+    // without cookies on some systems.
+    let public = matches!(
+        req.uri().path(),
+        "/manifest.json" | "/icon.svg" | "/icon.png" | "/healthz"
+    );
+    if is_local(peer.ip()) || public {
         return next.run(req).await;
     }
     let token = app.runtime().config.token.clone();
@@ -576,6 +626,37 @@ fn is_local(ip: IpAddr) -> bool {
     }
 }
 
+const ICON_SVG: &str = include_str!("../../assets/icon.svg");
+const ICON_PNG: &[u8] = include_bytes!("../../assets/icon.png");
+const CACHE_DAY: (header::HeaderName, &str) = (header::CACHE_CONTROL, "public, max-age=86400");
+
+/// Web app manifest. `start_url` keeps this screen's own settings (e.g.
+/// `?screen=color`), passed by the page as `?start=`.
+async fn manifest(Query(q): Query<HashMap<String, String>>) -> Response {
+    let start = q
+        .get("start")
+        .filter(|s| s.starts_with("/?") || s.as_str() == "/")
+        .cloned()
+        .unwrap_or_else(|| "/".into());
+    let body = serde_json::json!({
+        "name": "Glance",
+        "short_name": "Glance",
+        "start_url": start,
+        "display": "fullscreen",
+        "background_color": "#ffffff",
+        "theme_color": "#ffffff",
+        "icons": [
+            { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+            { "src": "/icon.png", "sizes": "180x180", "type": "image/png" }
+        ]
+    });
+    (
+        [(header::CONTENT_TYPE, "application/manifest+json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
 pub fn router(app: Arc<App>) -> Router {
     Router::new()
         .route("/", get(index))
@@ -594,6 +675,21 @@ pub fn router(app: Arc<App>) -> Router {
             post(action).layer(DefaultBodyLimit::max(8 * 1024)),
         )
         .route("/healthz", get(|| async { "ok" }))
+        // "Add to Home Screen" on iPad / Android browsers: fullscreen, own icon.
+        .route("/manifest.json", get(manifest))
+        .route(
+            "/icon.svg",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/svg+xml"), CACHE_DAY],
+                    ICON_SVG,
+                )
+            }),
+        )
+        .route(
+            "/icon.png",
+            get(|| async { ([(header::CONTENT_TYPE, "image/png"), CACHE_DAY], ICON_PNG) }),
+        )
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)
 }

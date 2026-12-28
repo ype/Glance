@@ -18,6 +18,14 @@ poll_seconds: 60
 
 # demo: true                   # show sample data instead of fetching
 
+# The kind of screen (see docs/screens.md). Unset: the Android app guesses;
+# a browser can choose with ?screen=color in its address; otherwise eink.
+# display:
+#   screen: color              # eink | color-eink | color
+#   theme: auto                # light | dark | auto (colour screens only)
+#   dark_from: "21:00"
+#   dark_until: "07:00"
+
 # Where each panel goes: <integration id>.<panel>. Omitted regions keep these defaults.
 layout:
   header: [weather.now]

@@ -1,6 +1,6 @@
 <div class="bar-outer{% if p.pet %} with-pet{% endif %}" data-bar-start="{{ p.start_epoch }}" data-bar-end="{{ p.end_epoch }}">
   <div class="bar">
-    {%- for b in p.blocks %}<div class="blk{% if b.past %} past{% endif %}" style="left:{{ b.left }}%;width:{{ b.width }}%"></div>{% endfor %}
+    {%- for b in p.blocks %}<div class="blk{% if b.past %} past{% endif %}" style="left:{{ b.left }}%;width:{{ b.width }}%;--ev:{{ b.color }}"></div>{% endfor %}
     {%- for t in p.ticks %}<div class="gridline" style="left:{{ t.pct }}%"></div>{% endfor %}
   </div>
   {%- if p.pet %}

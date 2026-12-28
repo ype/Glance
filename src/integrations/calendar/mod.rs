@@ -2,6 +2,7 @@
 //!
 //! Panels: `focus` (now/next), `daybar` (shape of the day), `agenda`, `tomorrow`.
 
+pub mod colors;
 pub mod companion;
 mod demo;
 pub mod ical;
@@ -37,6 +38,8 @@ pub struct Feed {
     pub name: String,
     /// https:// or webcal:// link. `${ENV_VAR}` references are expanded.
     pub url: String,
+    /// Colour on colour screens: #rrggbb or a name (blue, green, purple…).
+    pub color: Option<String>,
 }
 
 fn default_start() -> u32 {
@@ -52,6 +55,7 @@ fn default_refresh() -> u64 {
 pub struct Calendar {
     cfg: CalendarConfig,
     companion: Option<companion::Companion>,
+    colors: colors::Colors,
     /// Last good events per feed, so one failing feed doesn't blank the rest.
     cache: Mutex<HashMap<String, Vec<Event>>>,
 }
@@ -70,6 +74,7 @@ impl Source for Calendar {
       url: https://calendar.google.com/calendar/ical/.../basic.ics
     - name: Work
       url: https://outlook.office365.com/owa/calendar/.../calendar.ics
+      color: purple        # on colour screens; optional
   day_start_hour: 7
   day_end_hour: 22"#;
     const TEMPLATES: &'static [(&'static str, &'static str)] = &[
@@ -107,9 +112,16 @@ impl Source for Calendar {
             .as_ref()
             .map(companion::Companion::new)
             .transpose()?;
+        let feeds: Vec<_> = cfg
+            .feeds
+            .iter()
+            .map(|f| (f.name.clone(), f.color.clone()))
+            .collect();
+        let colors = colors::Colors::new(&feeds)?;
         Ok(Self {
             cfg,
             companion,
+            colors,
             cache: Mutex::new(HashMap::new()),
         })
     }
@@ -182,6 +194,7 @@ impl Source for Calendar {
             self.cfg.day_start_hour,
             self.cfg.day_end_hour,
             pet,
+            &self.colors,
         )
     }
 

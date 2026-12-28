@@ -1,11 +1,13 @@
 # Glance
 
-**Your whole day at a glance, on an e-ink screen.**
+**Your whole day at a glance, on an e-ink screen, or any screen.**
 
-Glance turns an old e-ink tablet into a calm, always-on display for the wall
+Glance turns an old tablet into a calm, always-on display for the wall
 or desk: your calendar, reminders, weather and to-dos on one page that only
 redraws when something changes. It was built for an **Onyx Boox Note 3** and
-runs as an app directly on it, with no other computer needed.
+runs as an app directly on it, with no other computer needed. It works just as
+well on other e-ink tablets, colour e-ink, an old Android tablet or phone, an
+iPad, or a monitor driven by a Raspberry Pi: see [Supported screens](#supported-screens).
 
 ![Glance at Boox Note 3 resolution](docs/screenshot.png)
 
@@ -31,9 +33,36 @@ screens.
 
 Both run the same code and use the same config.
 
+## Supported screens
+
+The page draws itself for the screen it's on. It has three looks: black and
+white for **e-ink**, black text with colour accents for **colour e-ink**, and
+full **colour** with an optional dark theme for LCD/OLED screens. Calendars get
+their own colours on colour screens.
+
+![The same day on e-ink, colour e-ink, and a colour screen in light and dark](docs/screens.png)
+
+| Screen | How | Look |
+| --- | --- | --- |
+| Boox, Bigme, Meebook, Likebook, PocketBook, Hisense A-series… (Android e-ink) | the app (Android 6+) | e-ink, picked automatically |
+| Colour e-ink: Boox "C" and Color models, Bigme Color, PocketBook Color… | the app | colour e-ink, picked automatically |
+| Any Android tablet or phone | the app | colour |
+| iPad, iPhone, Fire tablet | a server, then Safari/Silk → *Add to Home Screen* | colour |
+| Monitor or TV, Raspberry Pi touchscreen | a server, then a kiosk browser | colour |
+| Kindle and Kobo built-in browsers | not yet: they're too old to draw the page ([why](docs/screens.md#kindle-kobo-and-other-old-browsers)) | |
+
+The automatic choice can always be overridden, for the whole dashboard with
+`display:` in the config, or for one screen with `?screen=color` in its
+address. Phones, tablets, 16:9 monitors and 800×480 screens all get a layout
+that fits, in portrait or landscape. See [docs/screens.md](docs/screens.md)
+for themes, the night-time dark mode, iPad and Raspberry Pi kiosk setup.
+
 ---
 
-## A. Install on the Boox Note 3
+## A. Install on an Android tablet
+
+These steps use the Boox Note 3, the device Glance was built on. Other
+Android tablets and phones work the same way; skip the Boox-only settings.
 
 1. **Get the APK.** Build it yourself (see [Building](#building)), or start the
    *CI* workflow by hand on GitHub (Actions → CI → Run workflow) and download
@@ -103,6 +132,9 @@ a broken config is never applied.
 timezone: Europe/London
 place: London
 token: some-long-random-string      # needed by other machines (once; then a cookie)
+display:                            # optional; see docs/screens.md
+  screen: color                     # eink | color-eink | color (unset: the app guesses)
+  theme: auto                       # light | dark | auto (dark at night)
 
 layout:                             # <integration id> or <id>.<panel>
   header: [weather.now]
@@ -117,6 +149,7 @@ integrations:
     feeds:
       - name: Personal
         url: https://calendar.google.com/calendar/ical/.../basic.ics
+        color: green                # on colour screens (optional)
   - type: weather
     latitude: 51.5072
     longitude: -0.1276
@@ -407,8 +440,12 @@ The page is built for e-ink:
 - It uses the server's clock, so a drifting tablet clock doesn't matter.
 - If a source can't be fetched, the last good data stays on screen and a
   small note appears in the footer.
-- The JavaScript is ES5 and the CSS is conservative, so the Note 3's
-  Android 9 WebView can run it.
+- The JavaScript is ES5 and the CSS is conservative (grid and custom
+  properties, Chrome 57 / Safari 10.1 or newer), so old tablet browsers can run
+  it. The app says so if the device's WebView is too old.
+- Colours come from CSS variables (`--ink`, `--paper`, `--accent`…), with one
+  set per screen type and theme, so panels never hard-code a colour and every
+  panel works on every screen.
 - HTTPS uses rustls with bundled root certificates, so it doesn't depend on
   the tablet's 2019-era system certificate store.
 
@@ -434,3 +471,5 @@ runs the tests on every push. The APK job only runs when you start the
 workflow by hand (Actions → CI → Run workflow), and keeps the APK for 7 days.
 
 `docs/screenshot.js` renders the page at the Note 3's 1404×1872 resolution.
+Add `?screen=color` (or `color-eink`, `&theme=dark`) to the served page's
+address to preview the other looks.

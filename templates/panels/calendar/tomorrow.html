@@ -1,7 +1,7 @@
 <div class="label">{{ p.weekday }}</div>
-{%- if p.all_day %}<div class="chips">{% for t in p.all_day %}<span class="chip">{{ t }}</span>{% endfor %}</div>{% endif %}
+{%- if p.all_day %}<div class="chips">{% for t in p.all_day %}<span class="chip" style="--ev:{{ t.color }}">{{ t.title }}</span>{% endfor %}</div>{% endif %}
 {%- for e in p.rows %}
-<div class="t-ev ellipsis"><span class="num t-time">{{ e.start_str }}</span>{{ e.title }}</div>
+<div class="t-ev ellipsis" style="--ev:{{ e.color }}"><span class="num t-time">{{ e.start_str }}</span>{{ e.title }}</div>
 {%- else %}{% if not p.all_day %}
 <div class="empty">Nothing scheduled.</div>
 {%- endif %}{% endfor %}

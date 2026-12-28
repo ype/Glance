@@ -1,9 +1,20 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-screen="{{ v.look.screen }}" data-theme="{{ "dark" if v.look.dark else "light" }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="{{ "black" if v.look.dark else "default" }}">
+<meta name="apple-mobile-web-app-title" content="Glance">
+<meta name="theme-color" content="{{ "#101215" if v.look.dark else "#ffffff" }}">
+<link rel="manifest" id="manifest" href="/manifest.json">
+<script>
+// A home-screen install opens this screen's own address (its ?screen=, ?token=…).
+document.getElementById("manifest").href = "/manifest.json?start=" + encodeURIComponent("/" + (location.search || "").replace(/[?&]at=[^&]*/, ""));
+</script>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.png">
 <title>Glance</title>
 <style>
 /* Designed for a 10.3" e-ink panel (Boox Note 3, 1404×1872) in portrait or
@@ -11,11 +22,40 @@
    when the device rotates and the layout scales to any screen.
    E-ink rules: black on white, few greys, thick strokes, no animation.
    This file holds the page shell; each integration ships its own panel CSS. */
+/* Themes. The default is black-and-white e-ink; colour screens recolour
+   these variables (see "colour screens" below). Panels use only these. */
+:root {
+  --paper: #fff; --ink: #000; --ink2: #333; --muted: #555; --soft: #666; --dim: #777;
+  --faint: #888; --past: #aaa; --line: #bbb; --track: #ddd;
+  --strong: #000; --on-strong: #fff; --on-strong-muted: #ccc;
+  --accent: #000; --blk: #000; --warn: #000;
+  --pet-d: #000; --pet-m: #8c8c8c; --pet-l: #d2d2d2;
+}
+/* Colour e-ink (Kaleido): colours are pale and coarse there, so text stays
+   black on white and only markers, calendar blocks and the pig get colour. */
+html[data-screen="color-eink"] { --accent: #d0021b; --warn: #d0021b; --pet-d: #3a0a1c; --pet-m: #e0457b; --pet-l: #ff9ebd; }
+/* LCD / OLED. */
+html[data-screen="color"] {
+  --paper: #fbfbf8; --ink: #1b1d21; --ink2: #2e3137; --muted: #5f6670; --soft: #6b7280; --dim: #8a919c;
+  --faint: #9aa1ab; --past: #c9ced6; --line: #e1e4e8; --track: #eceef1;
+  --strong: #24478f; --on-strong: #fff; --on-strong-muted: #c9d6f2;
+  --accent: #e4572e; --blk: #24478f; --warn: #b3261e;
+  --pet-d: #4a1f2e; --pet-m: #e57a9b; --pet-l: #f8bcd0;
+}
+html[data-screen="color"][data-theme="dark"] {
+  --paper: #101215; --ink: #e9ebee; --ink2: #cfd3d8; --muted: #9ba3ae; --soft: #8b93a0; --dim: #6c7480;
+  --faint: #6c7480; --past: #3a3f47; --line: #2a2e35; --track: #22262c;
+  --strong: #2c4f96; --on-strong: #fff; --on-strong-muted: #c3cfee;
+  --accent: #ff7a50; --blk: #5b7fd1; --warn: #ff8a80;
+  --pet-d: #2a0f19; --pet-m: #d9668a; --pet-l: #f2a7c0;
+}
+.px-d { fill: var(--pet-d); } .px-m { fill: var(--pet-m); } .px-l { fill: var(--pet-l); }
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { font-size: 2.55vmin; background: #fff; }
+html { font-size: 2.55vmin; background: var(--paper); }
 body {
   font-family: "Roboto", "Helvetica Neue", Arial, sans-serif;
-  color: #000; background: #fff;
+  color: var(--ink); background: var(--paper);
   height: 100vh; overflow: hidden;
   padding: 1.6rem 1.8rem 1.2rem;
   display: grid;
@@ -23,12 +63,12 @@ body {
 }
 a { color: inherit; }
 .num { font-variant-numeric: tabular-nums; }
-.muted { color: #555; }
+.muted { color: var(--muted); }
 .ico { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.14em; }
 .label { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
-.more { font-size: 0.88rem; color: #555; padding-top: 0.25rem; }
-.empty { font-size: 1.1rem; color: #555; padding: 0.4rem 0; }
-.chip { display: inline-block; border: 0.12rem solid #000; border-radius: 1rem; padding: 0.05rem 0.7rem; margin: 0 0.4rem 0.35rem 0; font-size: 0.92rem; font-weight: 600; }
+.more { font-size: 0.88rem; color: var(--muted); padding-top: 0.25rem; }
+.empty { font-size: 1.1rem; color: var(--muted); padding: 0.4rem 0; }
+.chip { display: inline-block; border: 0.12rem solid var(--ink); border-radius: 1rem; padding: 0.05rem 0.7rem; margin: 0 0.4rem 0.35rem 0; font-size: 0.92rem; font-weight: 600; }
 .clamp2 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -39,7 +79,7 @@ a { color: inherit; }
 .date { font-size: 1.25rem; margin-top: 0.4rem; white-space: nowrap; }
 .head-r { text-align: right; flex: 0 0 auto; padding-left: 1rem; }
 .clock { font-size: 4.4rem; font-weight: 300; line-height: 0.85; letter-spacing: -0.03em; }
-.rule { grid-area: rule; border: 0; border-top: 0.28rem solid #000; margin: 0.9rem 0 0; }
+.rule { grid-area: rule; border: 0; border-top: 0.28rem solid var(--ink); margin: 0.9rem 0 0; }
 
 /* regions: a grid with named areas, arranged per orientation */
 body {
@@ -57,8 +97,8 @@ body {
 .r-hero { grid-area: hero; margin-top: 0.9rem; }
 .r-timeline { grid-area: time; margin-top: 1rem; }
 .r-main { grid-area: main; margin-top: 0.9rem; }
-.r-side { grid-area: side; margin-top: 0.9rem; border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
-.r-strip { grid-area: strip; margin-top: 0.8rem; border-top: 0.14rem solid #000; padding-top: 0.2rem; }
+.r-side { grid-area: side; margin-top: 0.9rem; border-left: 0.14rem solid var(--ink); padding-left: 1.2rem; margin-left: 1.2rem; }
+.r-strip { grid-area: strip; margin-top: 0.8rem; border-top: 0.14rem solid var(--ink); padding-top: 0.2rem; }
 /* Only one of main/side in use: it takes the full width. */
 body.no-side { grid-template-areas: "head head" "rule rule" "hero hero" "time time" "main main" "strip strip" "foot foot"; }
 body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time time" "side side" "strip strip" "foot foot"; }
@@ -78,17 +118,39 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
       "side strip"
       "foot foot";
   }
-  .r-side { border-left: 0; padding-left: 0; margin-left: 0; border-top: 0.14rem solid #000; padding-top: 0.55rem; }
-  .r-main, .r-strip { border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
+  .r-side { border-left: 0; padding-left: 0; margin-left: 0; border-top: 0.14rem solid var(--ink); padding-top: 0.55rem; }
+  .r-main, .r-strip { border-left: 0.14rem solid var(--ink); padding-left: 1.2rem; margin-left: 1.2rem; }
   /* With only one of main/side, it gets the whole right column. */
   body.no-side { grid-template-areas: "head head" "rule rule" "hero main" "time main" ". main" "strip main" "foot foot"; }
   body.no-main { grid-template-areas: "head head" "rule rule" "hero side" "time side" ". side" "strip side" "foot foot"; }
   .no-side .r-strip, .no-main .r-strip { border-left: 0; padding-left: 0; margin-left: 0; }
-  .no-main .r-side { border-top: 0; padding-top: 0; border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
+  .no-main .r-side { border-top: 0; padding-top: 0; border-left: 0.14rem solid var(--ink); padding-left: 1.2rem; margin-left: 1.2rem; }
   /* The left column is wide but short here: put its groups side by side. */
   body:not(.no-main) .col.r-side { flex-direction: row; }
   body:not(.no-main) .col.r-side > .pgroup { flex: 1 1 0; overflow: hidden; }
-  body:not(.no-main) .col.r-side > .pgroup + .pgroup { border-top: 0; padding-top: 0; margin-top: 0; border-left: 0.14rem solid #000; padding-left: 1.2rem; margin-left: 1.2rem; }
+  body:not(.no-main) .col.r-side > .pgroup + .pgroup { border-top: 0; padding-top: 0; margin-top: 0; border-left: 0.14rem solid var(--ink); padding-left: 1.2rem; margin-left: 1.2rem; }
+}
+
+/* Phones held upright (taller than 5:3): larger text, one column, with
+   to-dos and tomorrow side by side under the agenda. */
+@media (orientation: portrait) and (max-aspect-ratio: 3/5) {
+  html { font-size: 3.4vmin; }
+  body {
+    padding: 1.2rem 1.2rem 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto minmax(0, 3fr) minmax(0, 2fr) auto auto;
+    grid-template-areas: "head" "rule" "hero" "time" "main" "side" "strip" "foot";
+  }
+  body.no-side { grid-template-areas: "head" "rule" "hero" "time" "main" "strip" "foot"; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto; }
+  body.no-main { grid-template-areas: "head" "rule" "hero" "time" "side" "strip" "foot"; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto; }
+  .day { font-size: 2.5rem; }
+  .clock { font-size: 3.6rem; }
+  .r-side { border-left: 0; padding-left: 0; margin-left: 0; border-top: 0.14rem solid var(--ink); padding-top: 0.55rem; }
+  .no-main .r-side { border-top: 0; padding-top: 0; }
+  .foot > :last-child { white-space: nowrap; padding-left: 0.6rem; }
+  body:not(.no-main) .col.r-side { flex-direction: row; }
+  body:not(.no-main) .col.r-side > .pgroup { flex: 1 1 0; overflow: hidden; }
+  body:not(.no-main) .col.r-side > .pgroup + .pgroup { border-top: 0; padding-top: 0; margin-top: 0; border-left: 0.14rem solid var(--ink); padding-left: 1rem; margin-left: 1rem; }
 }
 
 /* A region stacks groups; a group is a panel plus any panels attached to it. */
@@ -102,20 +164,38 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
 .panel.scroll { display: flex; flex-direction: column; overflow-y: auto; }
 .panel.scroll > .scroll-area { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 0.5rem; }
 .panel.scroll ::-webkit-scrollbar, .panel.scroll::-webkit-scrollbar { width: 0.35rem; }
-.panel.scroll ::-webkit-scrollbar-track, .panel.scroll::-webkit-scrollbar-track { background: #ddd; border-radius: 0.2rem; }
-.panel.scroll ::-webkit-scrollbar-thumb, .panel.scroll::-webkit-scrollbar-thumb { background: #000; border-radius: 0.2rem; }
-.col > .pgroup + .pgroup { border-top: 0.14rem solid #000; padding-top: 0.55rem; margin-top: 0.6rem; }
+.panel.scroll ::-webkit-scrollbar-track, .panel.scroll::-webkit-scrollbar-track { background: var(--track); border-radius: 0.2rem; }
+.panel.scroll ::-webkit-scrollbar-thumb, .panel.scroll::-webkit-scrollbar-thumb { background: var(--strong); border-radius: 0.2rem; }
+.col > .pgroup + .pgroup { border-top: 0.14rem solid var(--ink); padding-top: 0.55rem; margin-top: 0.6rem; }
 
-.foot { grid-area: foot; display: flex; justify-content: space-between; font-size: 0.78rem; color: #666; padding-top: 0.6rem; align-self: end; }
+.foot { grid-area: foot; display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--soft); padding-top: 0.6rem; align-self: end; }
 .foot a { text-decoration: none; margin-left: 0.8rem; }
-.warn { color: #000; font-weight: 700; }
-.view-name { color: #000; }
+.warn { color: var(--ink); font-weight: 700; }
+.view-name { color: var(--ink); }
 [data-action] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tapped { opacity: 0.45; text-decoration: line-through; }
-.offline #updated:after { content: " · offline"; font-weight: 700; color: #000; }
+.offline #updated:after { content: " · offline"; font-weight: 700; color: var(--ink); }
 
 /* integration CSS */
 {{ css|safe }}
+
+/* Colour screens: calendar colours (--ev, set per event) and coloured
+   weather icons. On black-and-white e-ink none of this applies. */
+html[data-screen^="color"] .blk { background: var(--ev, var(--blk)); }
+html[data-screen^="color"] .blk.past { opacity: 0.35; }
+html[data-screen^="color"] .ev-time { box-shadow: inset 0.3rem 0 0 var(--ev, transparent); padding-left: 0.6rem; flex-basis: 5rem; }
+html[data-screen^="color"] .t-time { width: 4.1rem; }
+html[data-screen^="color"] .ev.now .ev-time { box-shadow: inset 0.3rem 0 0 var(--on-strong); }
+html[data-screen^="color"] .t-time { box-shadow: inset 0.25rem 0 0 var(--ev, transparent); padding-left: 0.5rem; }
+html[data-screen^="color"] .chip { border-color: var(--ev, var(--ink)); }
+html[data-screen^="color"] .f-row { box-shadow: inset 0.35rem 0 0 var(--ev, transparent); padding-left: 0.8rem; margin-left: -0.3rem; }
+html[data-screen="color"] .ico-clear, html[data-screen="color"] .ico-sunrise, html[data-screen="color"] .ico-sunset { color: #e8a300; }
+html[data-screen="color"] .ico-rain, html[data-screen="color"] .ico-drop { color: #2f7bd8; }
+html[data-screen="color"] .ico-snow { color: #4fa8d8; }
+html[data-screen="color"] .ico-storm { color: #7b4fd8; }
+html[data-screen="color"] .ico-night, html[data-screen="color"] .ico-partly-night { color: #7f8bd6; }
+html[data-screen="color"] .ico-heart { color: #e0245e; }
+html[data-screen="color"] .warn { color: var(--warn); }
 </style>
 </head>
 <body class="{% if not v.regions.side %}no-side {% endif %}{% if not v.regions.main %}no-main{% endif %}">
