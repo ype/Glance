@@ -167,10 +167,11 @@ pub fn svg(art: &str) -> String {
         let mut x = 0;
         while x < bytes.len() {
             let c = bytes[x];
-            let fill = match c {
-                b'#' => "#000",
-                b'+' => "#d2d2d2",
-                b'o' => "#8c8c8c",
+            // The fill is the e-ink look; the class lets colour themes recolour it.
+            let (fill, class) = match c {
+                b'#' => ("#000", "px-d"),
+                b'+' => ("#d2d2d2", "px-l"),
+                b'o' => ("#8c8c8c", "px-m"),
                 _ => {
                     x += 1;
                     continue;
@@ -181,7 +182,7 @@ pub fn svg(art: &str) -> String {
                 x += 1;
             }
             out.push_str(&format!(
-                r#"<rect x="{start}" y="{y}" width="{}" height="1" fill="{fill}"/>"#,
+                r#"<rect x="{start}" y="{y}" width="{}" height="1" fill="{fill}" class="{class}"/>"#,
                 x - start
             ));
         }

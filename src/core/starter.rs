@@ -25,6 +25,12 @@ place: ""                # shown next to the date
 listen: 0.0.0.0:8080
 token: {token}
 
+# The kind of screen. Unset: the app guesses from the device (Boox and other
+# e-ink tablets: eink; colour e-ink models: color-eink; others: color).
+# display:
+#   screen: eink         # eink | color-eink | color
+#   theme: auto          # light | dark | auto (dark 21:00–07:00; colour screens only)
+
 # Which panel goes where. Each entry is <integration id>.<panel>.
 layout:
   header: [weather.now]
@@ -51,6 +57,7 @@ integrations:
     # feeds:
     #   - name: Personal
     #     url: https://calendar.google.com/calendar/ical/.../basic.ics
+    #     color: green     # on colour screens
 
   - type: weather
     latitude: 51.5072

@@ -1,7 +1,7 @@
 {#- Shared template helpers. In a panel template:
     {% from "macros.html" import icon %} … {{ icon("rain") }}
     Icons are drawn with stroke="currentColor"; add new ones to icon_defs. -#}
-{% macro icon(name) %}<svg class="ico"><use xlink:href="#i-{{ name }}" href="#i-{{ name }}"/></svg>{% endmacro %}
+{% macro icon(name) %}<svg class="ico ico-{{ name }}"><use xlink:href="#i-{{ name }}" href="#i-{{ name }}"/></svg>{% endmacro %}
 
 {% macro icon_defs() %}
 <svg width="0" height="0" style="position:absolute">

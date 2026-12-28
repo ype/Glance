@@ -28,6 +28,8 @@ pub struct Config {
     pub layout: Layout,
     /// Extra CSS for the whole page, e.g. to change fonts or sizes.
     pub css: Option<String>,
+    /// The kind of screen (e-ink, colour e-ink, colour) and theme.
+    pub display: super::display::DisplayConfig,
     pub integrations: Vec<IntegrationConfig>,
     /// Variants that switch on by day/time, e.g. a weekend view.
     pub views: Vec<super::views::View>,
@@ -50,6 +52,7 @@ impl Default for Config {
             token: None,
             layout: Layout::default(),
             css: None,
+            display: Default::default(),
             integrations: vec![],
             views: vec![],
             base_dir: PathBuf::from("."),
@@ -162,6 +165,7 @@ impl Config {
 
     pub fn validate(&self) -> anyhow::Result<()> {
         self.tz()?;
+        self.display.validate()?;
         let mut seen = std::collections::HashSet::new();
         for i in &self.integrations {
             if !seen.insert(i.id()) {

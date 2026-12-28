@@ -5,6 +5,7 @@
 use serde::Serialize;
 
 use super::Event;
+use super::colors::Colors;
 use crate::core::prelude::*;
 use crate::core::time::fmt_duration;
 
@@ -23,7 +24,15 @@ pub struct Row {
     pub state: &'static str,
     pub location: String,
     pub calendar: String,
+    /// The calendar's colour (colour screens).
+    pub color: String,
     pub duration: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Chip {
+    pub title: String,
+    pub color: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,11 +65,12 @@ struct Block {
     left: f64,
     width: f64,
     past: bool,
+    color: String,
 }
 
 #[derive(Debug, Serialize)]
 struct Agenda {
-    all_day: Vec<String>,
+    all_day: Vec<Chip>,
     rows: Vec<Row>,
     hidden_past: usize,
     hidden_later: usize,
@@ -69,12 +79,12 @@ struct Agenda {
 #[derive(Debug, Serialize)]
 struct Tomorrow {
     weekday: String,
-    all_day: Vec<String>,
+    all_day: Vec<Chip>,
     rows: Vec<Row>,
     more: usize,
 }
 
-fn row(e: &Event, ctx: &RenderCtx, state: &'static str) -> Row {
+fn row(e: &Event, ctx: &RenderCtx, state: &'static str, colors: &Colors) -> Row {
     let (s, en) = if e.all_day {
         (String::new(), String::new())
     } else {
@@ -96,6 +106,7 @@ fn row(e: &Event, ctx: &RenderCtx, state: &'static str) -> Row {
         state,
         location: e.location.clone(),
         calendar: e.calendar.clone(),
+        color: colors.get(&e.calendar),
         duration: if e.all_day {
             String::new()
         } else {
@@ -123,6 +134,7 @@ pub fn build(
     day_start_hour: u32,
     day_end_hour: u32,
     companion: Option<&super::companion::Companion>,
+    colors: &Colors,
 ) -> Vec<Panel> {
     let now = ctx.now;
     let today = ctx.today();
@@ -163,7 +175,7 @@ pub fn build(
             } else {
                 "later"
             };
-            row(e, ctx, state)
+            row(e, ctx, state, colors)
         })
         .collect();
 
@@ -173,7 +185,7 @@ pub fn build(
         .cloned()
         .collect();
     let focus_next = next_ev.map(|e| {
-        let mut r = row(e, ctx, "next");
+        let mut r = row(e, ctx, "next", colors);
         if e.start >= tomorrow {
             r.time = format!("Tomorrow {}", r.time);
         }
@@ -259,15 +271,35 @@ pub fn build(
                 },
             })
             .collect(),
-        blocks: busy
-            .iter()
-            .filter(|(s, e)| *e > bar_start && *s < bar_end)
-            .map(|(s, e)| Block {
-                left: pct(*s),
-                width: (pct(*e) - pct(*s)).max(0.6),
-                past: *e <= now,
-            })
-            .collect(),
+        // One run of blocks per calendar, in its colour. On e-ink they're all
+        // black, which looks the same as the merged `busy` intervals.
+        blocks: {
+            let mut cals: Vec<&str> = timed.iter().map(|e| e.calendar.as_str()).collect();
+            cals.sort();
+            cals.dedup();
+            cals.into_iter()
+                .flat_map(|cal| {
+                    let color = colors.get(cal);
+                    union(
+                        timed
+                            .iter()
+                            .filter(|e| e.calendar == cal)
+                            .map(|e| (e.start.max(today), e.end.min(tomorrow)))
+                            .filter(|(s, e)| e > s)
+                            .collect(),
+                    )
+                    .into_iter()
+                    .filter(|(s, e)| *e > bar_start && *s < bar_end)
+                    .map(move |(s, e)| Block {
+                        left: pct(s),
+                        width: (pct(e) - pct(s)).max(0.6),
+                        past: e <= now,
+                        color: color.clone(),
+                    })
+                    .collect::<Vec<_>>()
+                })
+                .collect()
+        },
         summary,
     };
 
@@ -280,14 +312,17 @@ pub fn build(
     let tmr_rows: Vec<Row> = tmr
         .iter()
         .filter(|e| !e.all_day)
-        .map(|e| row(e, ctx, "later"))
+        .map(|e| row(e, ctx, "later", colors))
         .collect();
     let tomorrow_panel = Tomorrow {
         weekday: tomorrow.format("%A").to_string(),
         all_day: tmr
             .iter()
             .filter(|e| e.all_day)
-            .map(|e| e.title.clone())
+            .map(|e| Chip {
+                title: e.title.clone(),
+                color: colors.get(&e.calendar),
+            })
             .collect(),
         more: tmr_rows.len().saturating_sub(MAX_TOMORROW_ROWS),
         rows: tmr_rows.into_iter().take(MAX_TOMORROW_ROWS).collect(),
@@ -296,7 +331,10 @@ pub fn build(
     let all_day = todays
         .iter()
         .filter(|e| e.all_day)
-        .map(|e| e.title.clone())
+        .map(|e| Chip {
+            title: e.title.clone(),
+            color: colors.get(&e.calendar),
+        })
         .collect();
     vec![
         Panel::new(
@@ -377,7 +415,7 @@ mod tests {
             hide: vec![],
             only: vec![],
         };
-        build(&events(), &ctx, 7, 22, None)
+        build(&events(), &ctx, 7, 22, None, &Colors::default())
             .into_iter()
             .map(|p| (p.name, p))
             .collect()
@@ -398,7 +436,7 @@ mod tests {
         let a = &p["agenda"].data;
         assert_eq!(a["rows"][0]["state"], "past");
         assert_eq!(a["rows"][3]["state"], "next");
-        assert_eq!(a["all_day"][0], "Holiday");
+        assert_eq!(a["all_day"][0]["title"], "Holiday");
         // 15m + 1h30m (merged overlap) + 1h
         assert_eq!(
             p["daybar"].data["summary"],

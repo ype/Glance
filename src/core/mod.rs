@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod config;
+pub mod display;
 pub mod http;
 pub mod logs;
 pub mod recipes;

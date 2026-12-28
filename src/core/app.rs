@@ -15,7 +15,7 @@ use tokio::task::JoinHandle;
 
 use super::config::Config;
 use super::source::{FetchCtx, Instance, InstanceCtx, Registration, RenderCtx, Status};
-use super::{time, views};
+use super::{display, time, views};
 use crate::integrations;
 
 pub struct App {
@@ -65,6 +65,8 @@ pub struct Page {
     pub warnings: Vec<String>,
     /// Changes when templates or CSS in the config change, so the screen redraws.
     pub style: String,
+    /// The screen this page is drawn for, and whether it's dark.
+    pub look: display::Look,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -322,8 +324,14 @@ impl App {
 
     /// Assemble the page data (no HTML yet).
     pub fn page(&self, now: DateTime<Tz>) -> Page {
+        self.page_for(now, &display::Request::default())
+    }
+
+    /// The page for one screen: its address can choose the screen type and theme.
+    pub fn page_for(&self, now: DateTime<Tz>, req: &display::Request) -> Page {
         let rt = self.runtime();
         let cfg = &rt.config;
+        let look = display::resolve(&cfg.display, req, now.time());
         let view = views::active(&cfg.views, now);
         let layout = view.map_or_else(|| cfg.layout.clone(), |v| v.layout.apply(&cfg.layout));
 
@@ -332,6 +340,21 @@ impl App {
         let mut first_panel: HashMap<String, String> = HashMap::new();
         let mut warnings = Vec::new();
         let mut next_change = time::next_day(now);
+        // An automatic theme flips at fixed times: redraw then.
+        if look.auto_theme
+            && let Some(flip) = cfg.display.next_flip(now.time())
+        {
+            let mut t = time::localize(&rt.tz, now.date_naive().and_time(flip));
+            if t <= now {
+                t = time::localize(
+                    &rt.tz,
+                    (now.date_naive() + chrono::Days::new(1)).and_time(flip),
+                );
+            }
+            if t < next_change {
+                next_change = t;
+            }
+        }
         // Switch views on time, even if no data changes.
         if let Some(t) = views::next_change(&cfg.views, now).filter(|t| *t < next_change) {
             next_change = t;
@@ -408,6 +431,7 @@ impl App {
             demo: cfg.demo,
             regions,
             warnings,
+            look,
             style: {
                 let mut h = DefaultHasher::new();
                 rt.extra_css.hash(&mut h);
@@ -422,8 +446,12 @@ impl App {
     }
 
     pub fn html(&self, now: DateTime<Tz>) -> anyhow::Result<String> {
+        self.html_for(now, &display::Request::default())
+    }
+
+    pub fn html_for(&self, now: DateTime<Tz>, req: &display::Request) -> anyhow::Result<String> {
         let rt = self.runtime();
-        let mut page = self.page(now);
+        let mut page = self.page_for(now, req);
         for panels in page.regions.values_mut() {
             for p in panels.iter_mut() {
                 p.html = self.render_panel(p, rt.custom_templates.get(&p.id).map(String::as_str));

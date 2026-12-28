@@ -2,11 +2,11 @@
 .wn-1 { font-size: 1.25rem; margin-top: 0.4rem; white-space: nowrap; }
 .wn-1 .ico { width: 1.6rem; height: 1.6rem; vertical-align: -0.35rem; margin-right: 0.3rem; }
 .wn-temp { font-weight: 700; margin-right: 0.35rem; }
-.wn-2 { font-size: 0.95rem; margin-top: 0.25rem; white-space: nowrap; color: #333; }
+.wn-2 { font-size: 0.95rem; margin-top: 0.25rem; white-space: nowrap; color: var(--ink2); }
 .wn-2 .ico { width: 1.05em; height: 1.05em; margin: 0 0.15rem 0 0; }
 .hours { display: flex; padding: 0.4rem 0 0.1rem; }
 .hr { flex: 1 1 0; text-align: center; }
-.hr + .hr { border-left: 0.06rem solid #bbb; }
+.hr + .hr { border-left: 0.06rem solid var(--line); }
 .hr-t { font-size: 0.85rem; }
 .hr .ico { width: 1.7rem; height: 1.7rem; margin: 0.12rem 0 0.05rem; stroke-width: 1.9; }
 .hr-temp { font-size: 1.2rem; font-weight: 700; }
