@@ -176,6 +176,9 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
 .tapped { opacity: 0.45; text-decoration: line-through; }
 .offline #updated:after { content: " · offline"; font-weight: 700; color: var(--ink); }
 
+/* A still picture has nothing to tap. */
+html.picture .foot a { display: none; }
+
 /* integration CSS */
 {{ css|safe }}
 
@@ -252,7 +255,11 @@ html[data-screen="color"] .warn { color: var(--warn); }
   // Trust the server's clock over the tablet's.
   var skew = SERVER_NOW - new Date().getTime();
   var query = window.location.search || "";
-  var frozen = query.indexOf("at=") >= 0; // preview mode: don't tick or reload
+  // A picture for an e-reader or e-paper board (/image.png renders the page
+  // with ?picture=1): a still frame, drawn once.
+  var PICTURE = /[?&]picture=1/.test(query);
+  var frozen = PICTURE || query.indexOf("at=") >= 0; // preview mode: don't tick or reload
+  if (PICTURE) document.documentElement.className += " picture";
   var loadedAt = new Date().getTime();
 
   function now() { return frozen ? SERVER_NOW : new Date().getTime() + skew; }
@@ -421,6 +428,7 @@ html[data-screen="color"] .warn { color: var(--warn); }
   var size = window.innerWidth + "x" + window.innerHeight, resizeTimer;
   window.addEventListener("resize", function () {
     clearTimeout(resizeTimer);
+    if (PICTURE) { refit(); return; } // headless browsers size the window after loading
     resizeTimer = setTimeout(function () {
       var now = window.innerWidth + "x" + window.innerHeight;
       if (now !== size) window.location.reload();
@@ -429,6 +437,11 @@ html[data-screen="color"] .warn { color: var(--warn); }
 
   var grows = all(".panel.grow");
   for (var g = 0; g < grows.length; g++) fit(grows[g]);
+  function refit() {
+    var rows = all(".panel.grow .fit");
+    for (var r = 0; r < rows.length; r++) rows[r].style.display = "";
+    for (var g2 = 0; g2 < grows.length; g2++) fit(grows[g2]);
+  }
 
   // Scrollable panels keep their position across redraws (data changes,
   // taps, rotation), and drift back to the top after a few minutes untouched

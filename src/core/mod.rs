@@ -5,6 +5,7 @@ pub mod config;
 pub mod display;
 pub mod http;
 pub mod logs;
+pub mod picture;
 pub mod recipes;
 pub mod server;
 pub mod source;

@@ -49,7 +49,7 @@ their own colours on colour screens.
 | Any Android tablet or phone | the app | colour |
 | iPad, iPhone, Fire tablet | a server, then Safari/Silk → *Add to Home Screen* | colour |
 | Monitor or TV, Raspberry Pi touchscreen | a server, then a kiosk browser | colour |
-| Kindle and Kobo built-in browsers | not yet: they're too old to draw the page ([why](docs/screens.md#kindle-kobo-and-other-old-browsers)) | |
+| Jailbroken Kindle, Kobo, ESP32 e-paper boards | a server with Chromium sends them [a picture of the page](docs/screens.md#kindle-kobo-and-e-paper-boards-the-dashboard-as-a-picture) | e-ink, 1–8 bit grey or colour |
 
 The automatic choice can always be overridden in **Settings → Screen**, for
 one device or for all of them (or by hand: `display:` in the config, or
