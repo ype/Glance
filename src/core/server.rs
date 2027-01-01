@@ -33,24 +33,35 @@ impl AtQuery {
     /// The screen's choices: from the address, with the Android app's guess
     /// also kept in a cookie so it survives links that drop the query.
     fn look(&self, headers: &HeaderMap) -> super::display::Request {
-        let cookie_hint = || {
-            headers
-                .get_all(header::COOKIE)
-                .iter()
-                .filter_map(|v| v.to_str().ok())
-                .flat_map(|v| v.split(';'))
-                .find_map(|c| {
-                    c.trim()
-                        .strip_prefix("glance_screen_hint=")
-                        .map(str::to_string)
-                })
-        };
         super::display::Request {
             screen: self.screen.clone(),
-            screen_hint: self.screen_hint.clone().or_else(cookie_hint),
+            screen_hint: self
+                .screen_hint
+                .clone()
+                .or_else(|| cookie(headers, "glance_screen_hint")),
             theme: self.theme.clone(),
+            device_screen: cookie(headers, DEVICE_SCREEN),
+            device_theme: cookie(headers, DEVICE_THEME),
         }
     }
+}
+
+/// Cookies remembering "This device" choices from the Settings page.
+const DEVICE_SCREEN: &str = "glance_screen";
+const DEVICE_THEME: &str = "glance_theme";
+
+fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| {
+            c.trim()
+                .strip_prefix(name)
+                .and_then(|r| r.strip_prefix('='))
+                .map(str::to_string)
+        })
 }
 
 fn resolve_now(app: &App, q: &AtQuery) -> chrono::DateTime<Tz> {
@@ -219,6 +230,8 @@ fn settings_page(
         active_view => crate::core::views::active(&rt.config.views, app.now()).map(|v| v.name.clone()),
         views => rt.config.views.iter().map(|v| v.name.clone()).collect::<Vec<_>>(),
         can_save => app.config_path().is_some(),
+        display_screen => rt.config.display.screen.map_or("auto", |s| s.as_str()),
+        display_theme => format!("{:?}", rt.config.display.theme).to_lowercase(),
     };
     match app.render_settings(ctx) {
         Ok(html) => ([NO_STORE], Html(html)).into_response(),
@@ -227,6 +240,77 @@ fn settings_page(
             format!("template error: {e:#}"),
         )
             .into_response(),
+    }
+}
+
+/// Settings → Screen: how this device, or every screen, draws the dashboard.
+/// "This device" is remembered in cookies; "All screens" edits `display:`.
+async fn screen_post(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Form(form): Form<HashMap<String, String>>,
+) -> Response {
+    use super::display::{Screen, Theme, set_in_config};
+    if !same_origin(&headers) {
+        return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
+    }
+    let get = |k: &str| form.get(k).map(String::as_str).unwrap_or("");
+    let screen = match get("screen") {
+        "auto" | "" => None,
+        s => match Screen::parse(s) {
+            Some(s) => Some(s),
+            None => return (StatusCode::BAD_REQUEST, "unknown screen type").into_response(),
+        },
+    };
+    let Some(theme) = Theme::parse(get("theme")) else {
+        return (StatusCode::BAD_REQUEST, "unknown theme").into_response();
+    };
+    let theme_name = format!("{theme:?}").to_lowercase();
+    if get("scope") == "device" {
+        let year = 60 * 60 * 24 * 365 * 10;
+        let set = |name: &str, value: Option<&str>| match value {
+            Some(v) => format!("{name}={v}; Path=/; Max-Age={year}; SameSite=Lax"),
+            None => format!("{name}=; Path=/; Max-Age=0; SameSite=Lax"),
+        };
+        let cookies = [
+            (
+                header::SET_COOKIE,
+                set(DEVICE_SCREEN, screen.map(|s| s.as_str())),
+            ),
+            (
+                header::SET_COOKIE,
+                set(DEVICE_THEME, screen.map(|_| theme_name.as_str())),
+            ),
+        ];
+        let note = match screen {
+            Some(s) => {
+                let look = match s {
+                    Screen::Eink => "e-ink",
+                    Screen::ColorEink => "colour e-ink",
+                    Screen::Color if theme == Theme::Dark => "colour, dark",
+                    Screen::Color if theme == Theme::Auto => "colour, dark at night",
+                    Screen::Color => "colour",
+                };
+                format!("This device now shows the dashboard in {look}.")
+            }
+            None => "This device now follows the dashboard's setting.".into(),
+        };
+        let page = settings_page(&app, None, None, false, Some(note));
+        return (axum::response::AppendHeaders(cookies), page).into_response();
+    }
+    let Some(path) = app.config_path() else {
+        return settings_page(
+            &app,
+            None,
+            Some("No config file to save to.".into()),
+            false,
+            None,
+        );
+    };
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    match app.apply_config_text(&set_in_config(&text, screen, theme)) {
+        Ok(()) => settings_page(&app, None, None, true, None),
+        Err(e) => settings_page(&app, None, Some(format!("{e:#}")), false, None),
     }
 }
 
@@ -663,6 +747,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/version", get(version))
         .route("/api/view", get(view_json))
         .route("/settings", get(settings_get).post(settings_post))
+        .route("/settings/screen", post(screen_post))
         .route("/settings/plugin", get(plugin_get).post(plugin_post))
         .route(
             "/api/push/{id}",

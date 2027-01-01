@@ -15,12 +15,17 @@ it's on and laid out for its shape.
 
 ## Choosing the look
 
-The look is decided in this order:
+The easy way is **Settings → Screen**: pick a look and theme, then apply it to
+**this device only** (the browser you're using; remembered by that browser)
+or to **all screens** (saved in the config).
+
+Behind that, the look is decided in this order:
 
 1. **The screen's address**: `http://dashboard:8080/?screen=color&theme=dark`.
    Use this to give each screen its own look when one server drives several
    (an e-ink tablet in the hall, a monitor in the kitchen).
-2. **The config**, for the whole dashboard:
+2. **This device's choice** from Settings → Screen.
+3. **The config**, for the whole dashboard:
    ```yaml
    display:
      screen: color        # eink | color-eink | color
@@ -28,12 +33,12 @@ The look is decided in this order:
      dark_from: "21:00"   # for theme: auto
      dark_until: "07:00"
    ```
-3. **The Android app's guess**, from the device's maker and model. E-ink
+4. **The Android app's guess**, from the device's maker and model. E-ink
    makers (Onyx/Boox, Bigme, Meebook, Boyue/Likebook, PocketBook, iReader,
    Hanvon, Dasung, Supernote, Mobiscribe, and Hisense's A5/A7/A9 e-ink phones) get
    `eink`; their colour models (names with "C", "Color", "Kaleido" or "Gallery")
    get `color-eink`; everything else gets `color`.
-4. Otherwise `eink`.
+5. Otherwise `eink`.
 
 `theme` only applies to `color` screens; e-ink is always light, because dark
 pages ghost badly. With `theme: auto` the page switches to dark at

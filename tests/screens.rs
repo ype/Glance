@@ -170,3 +170,96 @@ async fn home_screen_install_assets_are_public() {
         StatusCode::FORBIDDEN
     );
 }
+
+async fn post_form(
+    app: std::sync::Arc<App>,
+    uri: &str,
+    body: &str,
+) -> (StatusCode, Vec<String>, String) {
+    let router = server::router(app).layer(MockConnectInfo(
+        "127.0.0.1:5000".parse::<SocketAddr>().unwrap(),
+    ));
+    let req = Request::post(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let resp = router.oneshot(req).await.unwrap();
+    let status = resp.status();
+    let cookies = resp
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap().to_string())
+        .collect();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        cookies,
+        String::from_utf8_lossy(&bytes).into_owned(),
+    )
+}
+
+#[tokio::test]
+async fn settings_choose_screen_for_this_device_or_all() {
+    let a = app("# keep me\n");
+    // This device: cookies, config untouched.
+    let (s, cookies, body) = post_form(
+        a.clone(),
+        "/settings/screen",
+        "screen=color&theme=dark&scope=device",
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(body.contains("colour, dark"), "{body}");
+    assert!(
+        cookies
+            .iter()
+            .any(|c| c.starts_with("glance_screen=color;")),
+        "{cookies:?}"
+    );
+    assert!(cookies.iter().any(|c| c.starts_with("glance_theme=dark;")));
+    let (_, h) = get(
+        a.clone(),
+        "127.0.0.1",
+        "/?at=2026-11-17T12:00",
+        Some("glance_screen=color; glance_theme=dark"),
+    )
+    .await;
+    assert_eq!(look(&h), ("color", "dark"));
+    // Back to automatic clears them.
+    let (_, cookies, _) = post_form(
+        a.clone(),
+        "/settings/screen",
+        "screen=auto&theme=light&scope=device",
+    )
+    .await;
+    assert!(cookies.iter().all(|c| c.contains("Max-Age=0")));
+    // All screens: saved in the config, comments kept.
+    let (s, _, body) = post_form(
+        a.clone(),
+        "/settings/screen",
+        "screen=color-eink&theme=light&scope=all",
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(body.contains("Saved."), "{body}");
+    let text = std::fs::read_to_string(a.config_path().unwrap()).unwrap();
+    assert!(
+        text.contains("# keep me")
+            && text.contains("display:\n  screen: color-eink\n  theme: light"),
+        "{text}"
+    );
+    let (_, h) = get(a.clone(), "127.0.0.1", "/?at=2026-11-17T12:00", None).await;
+    assert_eq!(look(&h), ("color-eink", "light"));
+    // Nonsense is refused.
+    assert_eq!(
+        post_form(
+            a.clone(),
+            "/settings/screen",
+            "screen=plasma&theme=light&scope=all"
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+}

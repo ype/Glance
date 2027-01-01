@@ -51,9 +51,9 @@ their own colours on colour screens.
 | Monitor or TV, Raspberry Pi touchscreen | a server, then a kiosk browser | colour |
 | Kindle and Kobo built-in browsers | not yet: they're too old to draw the page ([why](docs/screens.md#kindle-kobo-and-other-old-browsers)) | |
 
-The automatic choice can always be overridden, for the whole dashboard with
-`display:` in the config, or for one screen with `?screen=color` in its
-address. Phones, tablets, 16:9 monitors and 800×480 screens all get a layout
+The automatic choice can always be overridden in **Settings → Screen**, for
+one device or for all of them (or by hand: `display:` in the config, or
+`?screen=color` in a screen's address). Phones, tablets, 16:9 monitors and 800×480 screens all get a layout
 that fits, in portrait or landscape. See [docs/screens.md](docs/screens.md)
 for themes, the night-time dark mode, iPad and Raspberry Pi kiosk setup.
 
