@@ -64,9 +64,9 @@ for themes, the night-time dark mode, iPad and Raspberry Pi kiosk setup.
 These steps use the Boox Note 3, the device Glance was built on. Other
 Android tablets and phones work the same way; skip the Boox-only settings.
 
-1. **Get the APK.** Build it yourself (see [Building](#building)), or start the
-   *CI* workflow by hand on GitHub (Actions → CI → Run workflow) and download
-   the *glance-apk* artifact.
+1. **Get the APK.** Download `glance-<version>.apk` from the latest
+   [release](https://github.com/ype/Glance/releases/latest), or build it
+   yourself (see [Building](#building)).
 2. **Install it.** Copy the APK to the Boox over USB, or open its download
    link in the Boox browser. Tap it and allow installing from that source
    when asked.
@@ -466,7 +466,16 @@ cd android && ANDROID_NDK_HOME=/path/to/ndk ./gradlew assembleRelease
 # → android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Gradle cross-compiles the Rust library first. CI (`.github/workflows/ci.yml`)
+Gradle cross-compiles the Rust library first.
+
+**Publishing a release:** bump the version in `Cargo.toml` and
+`android/app/build.gradle` (`versionName`, and `versionCode` by one), merge,
+then push a tag: `git tag v0.11.0 && git push origin v0.11.0`. The *Release*
+workflow tests, builds the APK and publishes it with a checksum. Add the
+signing secrets described at the top of
+[`release.yml`](.github/workflows/release.yml) first, so each release installs
+as an update over the last; without them every release needs a reinstall.
+ CI (`.github/workflows/ci.yml`)
 runs the tests on every push. The APK job only runs when you start the
 workflow by hand (Actions → CI → Run workflow), and keeps the APK for 7 days.
 
