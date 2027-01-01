@@ -234,6 +234,7 @@ html[data-screen="color"] .warn { color: var(--warn); }
      data-ago="<epoch>"                              → "12m", "3h", "2d"
      data-bar-start/-end="<epoch>" + child .nowmark   → positioned at the current time
      data-cycle                                      → its children take turns, one per minute
+     data-cycle-fast="<ms>"                          → …or every <ms> on colour screens
      .panel.grow with rows class="fit"               → rows that don't fit are hidden,
                                                        counted in the panel's [data-more]
      .panel.scroll + [data-scroll-hint]              → "↓ N more" below a scrolling list
@@ -246,6 +247,8 @@ html[data-screen="color"] .warn { color: var(--warn); }
   var H24 = {{ "true" if v.clock_24h else "false" }};
   var OFFSET = {{ v.utc_offset }} * 1000;
   var SERVER_NOW = {{ v.now_epoch }} * 1000;
+  var FAST = document.documentElement.getAttribute("data-screen") === "color" &&
+    !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Trust the server's clock over the tablet's.
   var skew = SERVER_NOW - new Date().getTime();
   var query = window.location.search || "";
@@ -320,6 +323,7 @@ html[data-screen="color"] .warn { color: var(--warn); }
     // Slow animation: children of [data-cycle] take turns, one per minute.
     els = all("[data-cycle]");
     for (i = 0; i < els.length; i++) {
+      if (FAST && els[i].getAttribute("data-cycle-fast")) continue;
       var kids = els[i].children, show = Math.floor(t / 60000) % (kids.length || 1);
       for (var k = 0; k < kids.length; k++) {
         var d = k === show ? "" : "none";
@@ -470,6 +474,19 @@ html[data-screen="color"] .warn { color: var(--warn); }
   // Align updates to the minute and only touch text that changed, so the
   // e-ink panel does small partial refreshes.
   setTimeout(function () { tick(); setInterval(tick, 60000); }, 60000 - (now() % 60000) + 200);
+  // Colour screens redraw for free, so [data-cycle-fast] animates quickly
+  // (e-ink keeps one frame a minute: every redraw there flashes).
+  if (FAST) {
+    var fast = all("[data-cycle-fast]");
+    for (var fi = 0; fi < fast.length; fi++) (function (el) {
+      var n = 0, kids = el.children, ms = parseInt(el.getAttribute("data-cycle-fast"), 10) || 1000;
+      if (kids.length < 2) return;
+      setInterval(function () {
+        n = (n + 1) % kids.length;
+        for (var k = 0; k < kids.length; k++) kids[k].style.display = k === n ? "" : "none";
+      }, ms);
+    })(fast[fi]);
+  }
   if (!frozen) setInterval(poll, POLL);
   // A full reload every 6h clears e-ink ghosting.
   if (!frozen) setInterval(function () { if (new Date().getTime() - loadedAt > 6 * 3600000) window.location.reload(); }, 600000);

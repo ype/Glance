@@ -41,6 +41,12 @@
 .nowmark.pet { top: -2.35rem; }
 .nowmark.pet .pet-frames { position: absolute; left: -1.5rem; top: 0; width: 3rem; height: 2.25rem; }
 .pet-frame, .pet-sprite { display: block; width: 100%; height: 100%; }
+/* Colour screens redraw instantly: the pig trots with a little bounce. */
+@keyframes pet-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.12rem); } }
+@keyframes pet-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.04); } }
+html[data-screen="color"] .pet-walk .pet-frames { animation: pet-bob 0.64s ease-in-out infinite; }
+html[data-screen="color"] .pet-sleep .pet-frames, html[data-screen="color"] .pet-meeting .pet-frames { transform-origin: 50% 100%; animation: pet-breathe 2.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { html[data-screen="color"] .pet-frames { animation: none !important; } }
 .nowmark.pet .stem { top: 2.15rem; }
 /* Let the companion step past the bar's ends (into the page margin) without clipping. */
 .col.r-timeline { overflow: visible; }

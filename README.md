@@ -299,7 +299,9 @@ pig lives on the day bar, standing at the current time:
 ```
 
 It's made for e-ink: it changes pose once a minute, at the same moment the
-clock updates, so it adds no extra screen refreshes. To hide it at certain
+clock updates, so it adds no extra screen refreshes. On colour screens, which
+redraw for free, it trots properly (and breathes while it sits or sleeps),
+unless the device asks for reduced motion. To hide it at certain
 times, use a view: `hide: {calendar: [pig]}`.
 
 ### Views: weekday and weekend
