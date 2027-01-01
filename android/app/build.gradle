@@ -10,8 +10,8 @@ android {
         applicationId "io.github.ype.glance"
         minSdk 23          // Android 6: older Boox, Likebook, Hisense e-ink phones…
         targetSdk 35
-        versionCode 13
-        versionName "0.10.0"
+        versionCode 14
+        versionName "0.11.0"
     }
 
     // Releases are signed with a stable key, so each new APK installs as an
