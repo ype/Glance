@@ -29,6 +29,7 @@ webpki-roots = "1.0.12"
 roxmltree = "0.21.3"
 rhai = { version = "1.28.0", features = ["sync", "serde"] }
 png = "0.18"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
 
 [profile.release]
 strip = true

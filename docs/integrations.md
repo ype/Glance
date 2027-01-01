@@ -263,23 +263,13 @@ with a free key, such as Finnhub, Alpha Vantage or Twelve Data.
   `weather.hourly`) and/or a `list` panel for the side column.
 - Use `changes_at` to stop redrawing outside market hours.
 
-### Gmail (unread count, important senders)
+### Gmail
 
-Gmail needs OAuth, so the integration stores a **refresh token**:
-
-- Config: `client_id`, `client_secret`, `refresh_token` (all `${ENV}`), and
-  an optional `query: "is:unread in:inbox -category:promotions"`.
-- `fetch`:
-  1. POST to `https://oauth2.googleapis.com/token` with
-     `grant_type=refresh_token` to get an access token. Cache it in a
-     `Mutex` until it expires.
-  2. GET `gmail/v1/users/me/messages?q=…&maxResults=5`, then
-     `messages/{id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`.
-- Getting the refresh token is a one-time step on a computer. A small
-  `glance auth gmail` subcommand could run the loopback OAuth flow
-  and print the token to paste into the settings.
-- Privacy: subjects end up on a screen in your home. Consider showing only
-  the count and senders.
+Gmail is built in now: see `type: mail` in the README. It uses IMAP with an
+app password rather than the Gmail API, because Google's device sign-in flow
+doesn't allow mail scopes and the API would need your own Cloud project.
+[`src/integrations/mail.rs`](../src/integrations/mail.rs) is a worked example
+of an integration that speaks a protocol other than HTTP.
 
 ### Others that fit the pattern
 

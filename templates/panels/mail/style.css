@@ -1,0 +1,9 @@
+/* mail */
+.mail { padding: 0.28rem 0; border-bottom: 0.06rem solid var(--line); }
+.mail-head { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 1.02rem; }
+.mail-head b { min-width: 0; }
+.mail-head .muted { flex: 0 0 auto; font-size: 0.85rem; }
+.mail-subj { font-size: 0.95rem; color: var(--muted); }
+.mail-n { letter-spacing: 0.04em; }
+.mail-count { font-size: 1.05rem; }
+html[data-screen="color"] .mail-count .ico, html[data-screen="color"] .mail-n { color: var(--accent); }

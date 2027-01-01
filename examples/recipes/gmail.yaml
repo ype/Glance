@@ -1,0 +1,8 @@
+# Gmail
+# Unread email in your Primary inbox: how many, and who from. Needs an app password from myaccount.google.com/apppasswords (see the README's Gmail section). Read-only.
+# place: side
+- type: mail
+  address: you@gmail.com
+  password: paste-your-app-password-here
+  search: "is:unread in:inbox category:primary"
+  subjects: true
