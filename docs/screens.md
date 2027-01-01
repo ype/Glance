@@ -15,12 +15,17 @@ it's on and laid out for its shape.
 
 ## Choosing the look
 
-The look is decided in this order:
+The easy way is **Settings → Screen**: pick a look and theme, then apply it to
+**this device only** (the browser you're using; remembered by that browser)
+or to **all screens** (saved in the config).
+
+Behind that, the look is decided in this order:
 
 1. **The screen's address**: `http://dashboard:8080/?screen=color&theme=dark`.
    Use this to give each screen its own look when one server drives several
    (an e-ink tablet in the hall, a monitor in the kitchen).
-2. **The config**, for the whole dashboard:
+2. **This device's choice** from Settings → Screen.
+3. **The config**, for the whole dashboard:
    ```yaml
    display:
      screen: color        # eink | color-eink | color
@@ -28,12 +33,12 @@ The look is decided in this order:
      dark_from: "21:00"   # for theme: auto
      dark_until: "07:00"
    ```
-3. **The Android app's guess**, from the device's maker and model. E-ink
+4. **The Android app's guess**, from the device's maker and model. E-ink
    makers (Onyx/Boox, Bigme, Meebook, Boyue/Likebook, PocketBook, iReader,
    Hanvon, Dasung, Supernote, Mobiscribe, and Hisense's A5/A7/A9 e-ink phones) get
    `eink`; their colour models (names with "C", "Color", "Kaleido" or "Gallery")
    get `color-eink`; everything else gets `color`.
-4. Otherwise `eink`.
+5. Otherwise `eink`.
 
 `theme` only applies to `color` screens; e-ink is always light, because dark
 pages ghost badly. With `theme: auto` the page switches to dark at
@@ -113,13 +118,54 @@ under `[autostart]`. On older X11 images, put the same command in
 `~/.config/lxsession/LXDE-pi/autostart` prefixed with `@`. To stop the screen
 blanking, turn off *Screen Blanking* in `raspi-config` → Display Options.
 
-## Kindle, Kobo and other old browsers
+## Kindle, Kobo and e-paper boards: the dashboard as a picture
 
 The page needs CSS grid and custom properties (Chrome 57, Safari 10.1, Firefox
 52 or newer). The built-in browsers on Kindle and Kobo e-readers are older
-than that, so the page doesn't lay out properly there. Ways to drive those
-screens, such as a server-rendered picture of the page for jailbroken Kindles
-and ESP32 e-paper panels, are planned but not done yet.
+than that, and e-paper boards have no browser at all. For those, Glance serves
+the dashboard as a **picture**:
+
+```
+http://<server>:8080/image.png?width=758&height=1024&token=<token>
+```
+
+It renders the real page in a headless Chromium on the server, so it looks
+exactly like the live page, then converts it for the device. This needs
+Chromium on the machine running Glance (a Pi, NAS or home server); it's not
+available from the Android app.
+
+- **Raspberry Pi / Debian / Ubuntu:** `sudo apt install chromium` (Glance
+  also finds `chromium-browser`, `google-chrome` and `chrome-headless-shell`;
+  or set `GLANCE_BROWSER=/path/to/chrome`).
+- **Docker:** build with `docker build --build-arg PICTURES=1 -t glance .`
+
+| Parameter | Default | |
+| --- | --- | --- |
+| `width`, `height` | 758 × 1024 | The screen's size in pixels, as the device's framebuffer sees it. |
+| `rotate` | 0 | 90, 180 or 270: turn the page clockwise for a screen mounted sideways. With 90/270 the page is drawn landscape. |
+| `bits` | 8 (PNG), 1 (BMP) | Grey levels: 1, 2, 4 or 8 bits (dithered below 8), or 24 for colour. |
+| `invert` | no | `invert=1` swaps black and white, for drivers that want it. |
+| `screen`, `theme` | `eink` | Any look from above, e.g. `screen=color-eink&bits=24` for colour e-paper. |
+
+`/image.bmp` returns an uncompressed BMP instead, which microcontroller
+libraries read without a PNG decoder. Pictures are cached until something on
+the page (or its clock) changes, so polling is cheap. Each response has an
+`X-Glance-Next-Change` header: the seconds until the page next changes, so a
+battery-powered board can sleep until then.
+
+**Jailbroken Kindle** (e.g. with the *Online Screensaver* or *kindle-dash*
+extensions): point it at
+`http://<server>:8080/image.png?width=1072&height=1448&token=<token>` using
+your model's resolution (Paperwhite 3/4: 1072×1448; Kindle 4/Touch: 600×800;
+Oasis: 1264×1680) and a refresh every 5–15 minutes.
+
+**Kobo** (with NickelMenu or KOReader): fetch the same address into a file and
+show it fullscreen, e.g. with `fbink -g file=glance.png` from a cron job.
+
+**ESP32 + e-paper** (e.g. a Waveshare 7.5" 800×480): fetch
+`/image.bmp?width=800&height=480&bits=1&token=<token>`, draw it with your display
+library's BMP function (GxEPD2 and others have one), then deep-sleep for
+`X-Glance-Next-Change` seconds.
 
 ## Writing panels that work everywhere
 

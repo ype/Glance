@@ -1,0 +1,2 @@
+{%- from "macros.html" import icon %}
+<div class="mail-count">{{ icon("mail") }} {% if p.unread %}<b class="num">{{ p.unread }}</b> unread{% else %}No new email{% endif %}</div>

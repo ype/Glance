@@ -10,6 +10,7 @@ pub mod bluesky;
 pub mod calendar;
 pub mod display;
 pub mod http;
+pub mod mail;
 pub mod push;
 pub mod reminders;
 pub mod rss;
@@ -25,6 +26,7 @@ pub static REGISTRY: &[Registration] = &[
     register::<tasks::Tasks>(),
     register::<reminders::Reminders>(),
     register::<bluesky::Bluesky>(),
+    register::<mail::Mail>(),
     // No-code integrations: configured entirely in YAML.
     register::<http::Http>(),
     register::<rss::Rss>(),

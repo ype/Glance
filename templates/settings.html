@@ -34,6 +34,10 @@ td.push code { word-break: break-all; }
 .recipe details { margin: 0 0 0.5rem; }
 .recipe .row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
 .recipe .btn { padding: 0.35rem 1rem; }
+.screen { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: flex-end; }
+.screen label { display: flex; flex-direction: column; font-weight: 700; font-size: 0.9rem; }
+.screen select { font: inherit; font-weight: 400; padding: 0.4rem; border: 2px solid #000; border-radius: 6px; background: #fff; min-width: 12rem; }
+.screen p { flex-basis: 100%; margin: 0; font-size: 0.9rem; }
 </style>
 </head>
 <body>
@@ -56,6 +60,44 @@ td.push code { word-break: break-all; }
   {%- if not has_token %}<br><span class="muted">Add a <code>token:</code> line to allow editing settings remotely.</span>{% endif %}
 </div>
 {%- endif %}
+
+<h2 id="screen">Screen</h2>
+<form method="post" action="/settings/screen" class="screen">
+  <label>Look
+    <select name="screen" id="s-screen">
+      <option value="auto">Automatic{% if display_screen == "auto" %} (the app guesses){% endif %}</option>
+      <option value="eink">E-ink (black and white)</option>
+      <option value="color-eink">Colour e-ink (Kaleido)</option>
+      <option value="color">Colour (LCD, OLED)</option>
+    </select>
+  </label>
+  <label>Theme
+    <select name="theme" id="s-theme">
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+      <option value="auto">Dark at night</option>
+    </select>
+  </label>
+  <label>For
+    <select name="scope" id="s-scope">
+      <option value="device">This device only</option>
+      {%- if can_save %}<option value="all">All screens</option>{% endif %}
+    </select>
+  </label>
+  <button class="btn" type="submit">Apply</button>
+  <p class="muted" id="s-note">Dark themes only apply to colour screens. “This device” is the browser you're using now; “All screens” saves <code>display:</code> in the configuration. A screen's own address (<code>?screen=color</code>) beats both.</p>
+</form>
+<script>
+(function () {
+  function cookie(n) { var m = document.cookie.match(new RegExp("(?:^|; )" + n + "=([^;]*)")); return m ? m[1] : ""; }
+  var dev = cookie("glance_screen"), devTheme = cookie("glance_theme");
+  var scr = document.getElementById("s-screen"), th = document.getElementById("s-theme"), scope = document.getElementById("s-scope");
+  // Show this device's own choice if it has one, else the dashboard's.
+  scr.value = dev || "{{ display_screen }}";
+  th.value = devTheme || "{{ display_theme }}";
+  if (!dev && scope.options.length > 1) scope.value = "all";
+})();
+</script>
 
 <h2 id="config">Configuration</h2>
 <form id="cfg" method="post" action="/settings">

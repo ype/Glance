@@ -1,0 +1,11 @@
+{%- from "macros.html" import icon %}
+<div class="label">{{ p.title }}{% if p.unread %} · <span class="mail-n">{{ p.unread }} unread</span>{% endif %}</div>
+{%- for m in p.messages %}
+<div class="mail fit">
+  <div class="mail-head"><b class="ellipsis">{{ m.from }}</b><span class="muted num" data-ago="{{ m.epoch }}"></span></div>
+  {%- if p.subjects %}<div class="mail-subj ellipsis">{{ m.subject }}</div>{% endif %}
+</div>
+{%- else %}
+<div class="empty">{{ icon("mail") }} Inbox zero.</div>
+{%- endfor %}
+<div class="more" data-more="{{ p.unread - p.messages|length if p.unread > p.messages|length else 0 }}" data-suffix="more unread"{% if p.unread <= p.messages|length %} style="display:none"{% endif %}>+{{ p.unread - p.messages|length }} more unread</div>

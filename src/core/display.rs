@@ -142,6 +142,73 @@ impl DisplayConfig {
     }
 }
 
+/// Replace the top-level `display:` block of a config file's text, keeping
+/// everything else (and its comments) as it is. `None` screen means
+/// "let the device decide". Dark hours already set are kept.
+pub fn set_in_config(text: &str, screen: Option<Screen>, theme: Theme) -> String {
+    let old: DisplayConfig = serde_yaml::from_str::<serde_yaml::Value>(text)
+        .ok()
+        .and_then(|v| v.get("display").cloned())
+        .and_then(|v| serde_yaml::from_value(v).ok())
+        .unwrap_or_default();
+    let mut block = String::from("display:\n");
+    if let Some(s) = screen {
+        block.push_str(&format!("  screen: {}\n", s.as_str()));
+    }
+    let theme = match theme {
+        Theme::Light => "light",
+        Theme::Dark => "dark",
+        Theme::Auto => "auto",
+    };
+    block.push_str(&format!("  theme: {theme}\n"));
+    let def = DisplayConfig::default();
+    if old.dark_from != def.dark_from || old.dark_until != def.dark_until {
+        block.push_str(&format!(
+            "  dark_from: \"{}\"\n  dark_until: \"{}\"\n",
+            old.dark_from, old.dark_until
+        ));
+    }
+
+    // Drop the old block: its `display:` line and the indented lines under it.
+    let mut out: Vec<&str> = Vec::new();
+    let mut at = None;
+    let mut skipping = false;
+    for line in text.lines() {
+        if skipping {
+            if line.starts_with(' ') || line.starts_with('\t') {
+                continue;
+            }
+            skipping = false;
+        }
+        if line.starts_with("display:") {
+            at = Some(out.len());
+            skipping = true;
+            continue;
+        }
+        out.push(line);
+    }
+    // Put the new one where the old one was, else before `layout:`, else at the end.
+    let replacing = at.is_some();
+    let at = at
+        .or_else(|| out.iter().position(|l| l.starts_with("layout:")))
+        .unwrap_or(out.len());
+    let mut lines: Vec<String> = out.iter().map(|l| l.to_string()).collect();
+    let mut new: Vec<String> = block.lines().map(str::to_string).collect();
+    // A new block gets a blank line either side; a replaced one keeps its place.
+    if !replacing {
+        if at == lines.len() && lines.last().is_some_and(|l| !l.trim().is_empty()) {
+            new.insert(0, String::new());
+        }
+        if lines.get(at).is_some_and(|l| !l.trim().is_empty()) {
+            new.push(String::new());
+        }
+    }
+    lines.splice(at..at, new);
+    let mut s = lines.join("\n");
+    s.push('\n');
+    s
+}
+
 /// What one page is drawn for.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 pub struct Look {
@@ -152,31 +219,26 @@ pub struct Look {
     pub auto_theme: bool,
 }
 
-/// Per-request choices, from the page's address.
+/// Per-request choices: from the page's address, and from cookies set by
+/// "This device" on the Settings page (`device_*`).
 #[derive(Debug, Clone, Default)]
 pub struct Request {
     pub screen: Option<String>,
     pub screen_hint: Option<String>,
     pub theme: Option<String>,
+    pub device_screen: Option<String>,
+    pub device_theme: Option<String>,
 }
 
-impl Request {
-    pub fn from_query(q: &std::collections::HashMap<String, String>) -> Self {
-        Self {
-            screen: q.get("screen").cloned(),
-            screen_hint: q.get("screen_hint").cloned(),
-            theme: q.get("theme").cloned(),
-        }
-    }
-}
-
-/// Resolve the look: the address beats the config, which beats the device's
-/// own guess; e-ink otherwise. E-ink is always light: dark e-ink ghosts.
+/// Resolve the look: the address beats this device's own choice (Settings),
+/// which beats the config, which beats the device's guess; e-ink otherwise.
+/// E-ink is always light: dark e-ink ghosts.
 pub fn resolve(cfg: &DisplayConfig, req: &Request, local_time: NaiveTime) -> Look {
     let screen = req
         .screen
         .as_deref()
         .and_then(Screen::parse)
+        .or_else(|| req.device_screen.as_deref().and_then(Screen::parse))
         .or(cfg.screen)
         .or_else(|| req.screen_hint.as_deref().and_then(Screen::parse))
         .unwrap_or_default();
@@ -184,6 +246,7 @@ pub fn resolve(cfg: &DisplayConfig, req: &Request, local_time: NaiveTime) -> Loo
         .theme
         .as_deref()
         .and_then(Theme::parse)
+        .or_else(|| req.device_theme.as_deref().and_then(Theme::parse))
         .unwrap_or(cfg.theme);
     let (dark, auto_theme) = match (screen, theme) {
         (Screen::Color, Theme::Dark) => (true, false),
@@ -213,6 +276,7 @@ mod tests {
             screen: screen.map(Into::into),
             screen_hint: hint.map(Into::into),
             theme: theme.map(Into::into),
+            ..Default::default()
         }
     }
 
@@ -261,6 +325,58 @@ mod tests {
         };
         assert!(!resolve(&eink, &Request::default(), t("23:30")).dark);
         assert!(resolve(&eink, &req(Some("color"), None, None), t("12:00")).dark);
+    }
+
+    #[test]
+    fn config_text_edit_keeps_the_rest() {
+        let text = "# mine\ntimezone: UTC\n\nlayout:\n  main: [calendar]\n";
+        let t = set_in_config(text, Some(Screen::Color), Theme::Auto);
+        assert_eq!(
+            t,
+            "# mine\ntimezone: UTC\n\ndisplay:\n  screen: color\n  theme: auto\n\nlayout:\n  main: [calendar]\n"
+        );
+        // Replacing keeps custom dark hours and the position.
+        let text =
+            "timezone: UTC\ndisplay:\n  screen: eink\n  dark_from: \"22:00\"\n# next\nlayout: {}\n";
+        let t = set_in_config(text, None, Theme::Dark);
+        assert_eq!(
+            t,
+            "timezone: UTC\ndisplay:\n  theme: dark\n  dark_from: \"22:00\"\n  dark_until: \"07:00\"\n# next\nlayout: {}\n"
+        );
+        let t = set_in_config(
+            "display: {screen: color}\ndemo: true",
+            Some(Screen::ColorEink),
+            Theme::Light,
+        );
+        assert_eq!(
+            t,
+            "display:\n  screen: color-eink\n  theme: light\ndemo: true\n"
+        );
+        let c: crate::core::config::Config = serde_yaml::from_str(&t).unwrap();
+        assert_eq!(c.display.screen, Some(Screen::ColorEink));
+    }
+
+    #[test]
+    fn this_device_beats_config_but_not_the_address() {
+        let cfg = DisplayConfig {
+            screen: Some(Screen::Eink),
+            ..Default::default()
+        };
+        let mut r = Request {
+            device_screen: Some("color".into()),
+            device_theme: Some("dark".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve(&cfg, &r, t("12:00")),
+            Look {
+                screen: Screen::Color,
+                dark: true,
+                auto_theme: false
+            }
+        );
+        r.screen = Some("eink".into());
+        assert_eq!(resolve(&cfg, &r, t("12:00")).screen, Screen::Eink);
     }
 
     #[test]

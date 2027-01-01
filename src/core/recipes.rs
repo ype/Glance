@@ -17,6 +17,7 @@ macro_rules! recipes {
 
 /// (name, file contents). A test checks this matches the folder.
 pub const FILES: &[(&str, &str)] = recipes![
+    "gmail",
     "bitcoin",
     "exchange-rates",
     "stock-price",

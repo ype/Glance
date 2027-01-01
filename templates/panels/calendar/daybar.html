@@ -5,7 +5,7 @@
   </div>
   {%- if p.pet %}
   <div class="nowmark pet pet-{{ p.pet.state }}" style="display:none" title="{{ p.pet.animal }}">
-    <div class="pet-frames" data-cycle>{% for f in p.pet.frames %}<div class="pet-frame"{% if not loop.first %} style="display:none"{% endif %}>{{ f|safe }}</div>{% endfor %}</div>
+    <div class="pet-frames" data-cycle data-cycle-fast="{{ 320 if p.pet.state == "walk" else 1400 }}">{% for f in p.pet.frames %}<div class="pet-frame"{% if not loop.first %} style="display:none"{% endif %}>{{ f|safe }}</div>{% endfor %}</div>
     <div class="stem"></div>
   </div>
   {%- else %}

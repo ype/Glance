@@ -49,11 +49,11 @@ their own colours on colour screens.
 | Any Android tablet or phone | the app | colour |
 | iPad, iPhone, Fire tablet | a server, then Safari/Silk → *Add to Home Screen* | colour |
 | Monitor or TV, Raspberry Pi touchscreen | a server, then a kiosk browser | colour |
-| Kindle and Kobo built-in browsers | not yet: they're too old to draw the page ([why](docs/screens.md#kindle-kobo-and-other-old-browsers)) | |
+| Jailbroken Kindle, Kobo, ESP32 e-paper boards | a server with Chromium sends them [a picture of the page](docs/screens.md#kindle-kobo-and-e-paper-boards-the-dashboard-as-a-picture) | e-ink, 1–8 bit grey or colour |
 
-The automatic choice can always be overridden, for the whole dashboard with
-`display:` in the config, or for one screen with `?screen=color` in its
-address. Phones, tablets, 16:9 monitors and 800×480 screens all get a layout
+The automatic choice can always be overridden in **Settings → Screen**, for
+one device or for all of them (or by hand: `display:` in the config, or
+`?screen=color` in a screen's address). Phones, tablets, 16:9 monitors and 800×480 screens all get a layout
 that fits, in portrait or landscape. See [docs/screens.md](docs/screens.md)
 for themes, the night-time dark mode, iPad and Raspberry Pi kiosk setup.
 
@@ -64,9 +64,9 @@ for themes, the night-time dark mode, iPad and Raspberry Pi kiosk setup.
 These steps use the Boox Note 3, the device Glance was built on. Other
 Android tablets and phones work the same way; skip the Boox-only settings.
 
-1. **Get the APK.** Build it yourself (see [Building](#building)), or start the
-   *CI* workflow by hand on GitHub (Actions → CI → Run workflow) and download
-   the *glance-apk* artifact.
+1. **Get the APK.** Download `glance-<version>.apk` from the latest
+   [release](https://github.com/ype/Glance/releases/latest), or build it
+   yourself (see [Building](#building)).
 2. **Install it.** Copy the APK to the Boox over USB, or open its download
    link in the Boox browser. Tap it and allow installing from that source
    when asked.
@@ -165,6 +165,7 @@ integrations:
 | `weather` | `now`, `hourly`, `tomorrow` | Open-Meteo, no API key. |
 | `tasks` | `list` | `items:` in the config, or a markdown checklist `file:` (`- [ ] todo`, `- [ ] ! pinned`). |
 | `bluesky` | `feed` | Recent posts from `accounts:` or a `feed:`. Uses the public API, no login. |
+| `mail` | `inbox`, `count` | Unread email: how many, who from and the subject. **Gmail** with an [app password](#gmail), or any IMAP mailbox (Fastmail, iCloud, Outlook…). Read-only: nothing is marked as read. |
 | `reminders` | `list` | Apple Reminders, sent from your iPhone by a Shortcut. See [iOS Reminders](#ios-reminders). |
 | `http` | `main` | **Any JSON API, no code:** pick a value or list with a path like `data.price`. See [Adding things without code](#adding-things-without-code). |
 | `rss` | `headlines` | Headlines from RSS or Atom feeds: news, blogs, podcasts, YouTube, GitHub releases. |
@@ -181,6 +182,36 @@ Where to find your calendar's iCal link:
 
 The same `type` can be used more than once: give each an `id:` and refer to
 its panels as `<id>.<panel>`, or just `<id>` for its main panel.
+
+### Gmail
+
+1. Turn on [2-Step Verification](https://myaccount.google.com/signinoptions/two-step-verification)
+   for your Google account, if it isn't already.
+2. Create an app password at
+   [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)
+   (name it "Glance"). Google shows 16 letters once.
+3. Add the integration and put it in the layout:
+
+```yaml
+layout:
+  side: [mail, calendar.tomorrow]   # in place of to-dos; or just the count:
+  # header: [mail.count, weather.now]
+integrations:
+  - type: mail
+    address: you@gmail.com
+    password: abcd efgh ijkl mnop     # the app password (or ${GMAIL_APP_PASSWORD})
+    # search: "is:unread is:important"  # any Gmail search; default: unread in Primary
+    # subjects: false                   # show only who it's from, not what about
+    # show: 5
+```
+
+It checks every 5 minutes and opens the mailbox read-only. The password is
+stored in the config on the device, so keep `token:` set if other machines can
+reach it. Subjects end up on a screen in your home: `subjects: false` keeps
+them private. Other providers work the same way with their own `server:`
+(e.g. `imap.fastmail.com`, `imap.mail.me.com` for iCloud,
+`outlook.office365.com`), using an app password where they require one;
+`search:` is Gmail-only, elsewhere it counts unread mail.
 
 ### iOS Reminders
 
@@ -299,7 +330,9 @@ pig lives on the day bar, standing at the current time:
 ```
 
 It's made for e-ink: it changes pose once a minute, at the same moment the
-clock updates, so it adds no extra screen refreshes. To hide it at certain
+clock updates, so it adds no extra screen refreshes. On colour screens, which
+redraw for free, it trots properly (and breathes while it sits or sleeps),
+unless the device asks for reduced motion. To hide it at certain
 times, use a view: `hide: {calendar: [pig]}`.
 
 ### Views: weekday and weekend
@@ -411,8 +444,8 @@ For what scripts can't do (OAuth, tap actions, pushing data back), see
 
 The framework handles scheduling, retries, keeping the last good data,
 "offline" warnings, demo mode, the settings page, and redrawing the e-ink
-screen only when something changes. The guide includes recipes for a stock
-ticker and Gmail. [`bluesky.rs`](src/integrations/bluesky.rs) is a complete,
+screen only when something changes. The guide includes a recipe for a stock
+ticker. [`bluesky.rs`](src/integrations/bluesky.rs) is a complete,
 commented example that calls a real API.
 
 ## How it works
@@ -466,7 +499,16 @@ cd android && ANDROID_NDK_HOME=/path/to/ndk ./gradlew assembleRelease
 # → android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Gradle cross-compiles the Rust library first. CI (`.github/workflows/ci.yml`)
+Gradle cross-compiles the Rust library first.
+
+**Publishing a release:** bump the version in `Cargo.toml` and
+`android/app/build.gradle` (`versionName`, and `versionCode` by one), merge,
+then push a tag: `git tag v0.11.0 && git push origin v0.11.0`. The *Release*
+workflow tests, builds the APK and publishes it with a checksum. Add the
+signing secrets described at the top of
+[`release.yml`](.github/workflows/release.yml) first, so each release installs
+as an update over the last; without them every release needs a reinstall.
+ CI (`.github/workflows/ci.yml`)
 runs the tests on every push. The APK job only runs when you start the
 workflow by hand (Actions → CI → Run workflow), and keeps the APK for 7 days.
 

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Form, Path, Query, Request, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Json, Response};
 use axum::routing::{get, post};
@@ -33,24 +33,35 @@ impl AtQuery {
     /// The screen's choices: from the address, with the Android app's guess
     /// also kept in a cookie so it survives links that drop the query.
     fn look(&self, headers: &HeaderMap) -> super::display::Request {
-        let cookie_hint = || {
-            headers
-                .get_all(header::COOKIE)
-                .iter()
-                .filter_map(|v| v.to_str().ok())
-                .flat_map(|v| v.split(';'))
-                .find_map(|c| {
-                    c.trim()
-                        .strip_prefix("glance_screen_hint=")
-                        .map(str::to_string)
-                })
-        };
         super::display::Request {
             screen: self.screen.clone(),
-            screen_hint: self.screen_hint.clone().or_else(cookie_hint),
+            screen_hint: self
+                .screen_hint
+                .clone()
+                .or_else(|| cookie(headers, "glance_screen_hint")),
             theme: self.theme.clone(),
+            device_screen: cookie(headers, DEVICE_SCREEN),
+            device_theme: cookie(headers, DEVICE_THEME),
         }
     }
+}
+
+/// Cookies remembering "This device" choices from the Settings page.
+const DEVICE_SCREEN: &str = "glance_screen";
+const DEVICE_THEME: &str = "glance_theme";
+
+fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| {
+            c.trim()
+                .strip_prefix(name)
+                .and_then(|r| r.strip_prefix('='))
+                .map(str::to_string)
+        })
 }
 
 fn resolve_now(app: &App, q: &AtQuery) -> chrono::DateTime<Tz> {
@@ -219,6 +230,8 @@ fn settings_page(
         active_view => crate::core::views::active(&rt.config.views, app.now()).map(|v| v.name.clone()),
         views => rt.config.views.iter().map(|v| v.name.clone()).collect::<Vec<_>>(),
         can_save => app.config_path().is_some(),
+        display_screen => rt.config.display.screen.map_or("auto", |s| s.as_str()),
+        display_theme => format!("{:?}", rt.config.display.theme).to_lowercase(),
     };
     match app.render_settings(ctx) {
         Ok(html) => ([NO_STORE], Html(html)).into_response(),
@@ -228,6 +241,222 @@ fn settings_page(
         )
             .into_response(),
     }
+}
+
+/// Settings → Screen: how this device, or every screen, draws the dashboard.
+/// "This device" is remembered in cookies; "All screens" edits `display:`.
+async fn screen_post(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Form(form): Form<HashMap<String, String>>,
+) -> Response {
+    use super::display::{Screen, Theme, set_in_config};
+    if !same_origin(&headers) {
+        return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
+    }
+    let get = |k: &str| form.get(k).map(String::as_str).unwrap_or("");
+    let screen = match get("screen") {
+        "auto" | "" => None,
+        s => match Screen::parse(s) {
+            Some(s) => Some(s),
+            None => return (StatusCode::BAD_REQUEST, "unknown screen type").into_response(),
+        },
+    };
+    let Some(theme) = Theme::parse(get("theme")) else {
+        return (StatusCode::BAD_REQUEST, "unknown theme").into_response();
+    };
+    let theme_name = format!("{theme:?}").to_lowercase();
+    if get("scope") == "device" {
+        let year = 60 * 60 * 24 * 365 * 10;
+        let set = |name: &str, value: Option<&str>| match value {
+            Some(v) => format!("{name}={v}; Path=/; Max-Age={year}; SameSite=Lax"),
+            None => format!("{name}=; Path=/; Max-Age=0; SameSite=Lax"),
+        };
+        let cookies = [
+            (
+                header::SET_COOKIE,
+                set(DEVICE_SCREEN, screen.map(|s| s.as_str())),
+            ),
+            (
+                header::SET_COOKIE,
+                set(DEVICE_THEME, screen.map(|_| theme_name.as_str())),
+            ),
+        ];
+        let note = match screen {
+            Some(s) => {
+                let look = match s {
+                    Screen::Eink => "e-ink",
+                    Screen::ColorEink => "colour e-ink",
+                    Screen::Color if theme == Theme::Dark => "colour, dark",
+                    Screen::Color if theme == Theme::Auto => "colour, dark at night",
+                    Screen::Color => "colour",
+                };
+                format!("This device now shows the dashboard in {look}.")
+            }
+            None => "This device now follows the dashboard's setting.".into(),
+        };
+        let page = settings_page(&app, None, None, false, Some(note));
+        return (axum::response::AppendHeaders(cookies), page).into_response();
+    }
+    let Some(path) = app.config_path() else {
+        return settings_page(
+            &app,
+            None,
+            Some("No config file to save to.".into()),
+            false,
+            None,
+        );
+    };
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    match app.apply_config_text(&set_in_config(&text, screen, theme)) {
+        Ok(()) => settings_page(&app, None, None, true, None),
+        Err(e) => settings_page(&app, None, Some(format!("{e:#}")), false, None),
+    }
+}
+
+#[derive(Deserialize)]
+struct PictureQuery {
+    width: Option<u32>,
+    height: Option<u32>,
+    rotate: Option<u32>,
+    bits: Option<u8>,
+    invert: Option<String>,
+    screen: Option<String>,
+    theme: Option<String>,
+    at: Option<String>,
+}
+
+/// `/image.png` and `/image.bmp`: the dashboard as a picture for e-readers and
+/// e-paper boards. See `core::picture`.
+async fn picture(
+    State(app): State<Arc<App>>,
+    uri: axum::http::Uri,
+    Query(q): Query<PictureQuery>,
+) -> Response {
+    use super::picture::{self as pic, Format, Options};
+    let format = if uri.path().ends_with(".bmp") {
+        Format::Bmp
+    } else {
+        Format::Png
+    };
+    let o = Options {
+        width: q.width.unwrap_or(758),
+        height: q.height.unwrap_or(1024),
+        rotate: q.rotate.unwrap_or(0),
+        bits: q.bits.unwrap_or(if format == Format::Bmp { 1 } else { 8 }),
+        format,
+        invert: matches!(q.invert.as_deref(), Some("1" | "true" | "yes")),
+    };
+    if let Err(e) = o.check() {
+        return (StatusCode::BAD_REQUEST, format!("{e:#}")).into_response();
+    }
+    let Some(browser) = pic::find_browser() else {
+        return (
+            StatusCode::NOT_IMPLEMENTED,
+            "Pictures need Chromium on the machine running Glance (e.g. `sudo apt install chromium`, \
+             or set GLANCE_BROWSER to a Chrome/Chromium binary). See docs/screens.md.",
+        )
+            .into_response();
+    };
+    let at = AtQuery {
+        at: q.at.clone(),
+        screen: q.screen.clone(),
+        screen_hint: None,
+        theme: q.theme.clone(),
+    };
+    let now = resolve_now(&app, &at);
+    // A picture is e-ink unless asked otherwise: that's what these screens are.
+    let mut look = at.look(&HeaderMap::new());
+    look.screen.get_or_insert_with(|| {
+        if o.bits == 24 {
+            "color".into()
+        } else {
+            "eink".into()
+        }
+    });
+    let page = app.page_for(now, &look);
+    let style = format!("{:?}{:?}", look.screen, look.theme);
+    let key_version = format!("{}{style}", page.version);
+    let headers = |len: usize| {
+        let refresh = (page.next_change_epoch - page.now_epoch).clamp(60, 24 * 3600);
+        [
+            (
+                header::CONTENT_TYPE,
+                if format == Format::Png {
+                    "image/png"
+                } else {
+                    "image/bmp"
+                }
+                .to_string(),
+            ),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+            (header::CONTENT_LENGTH, len.to_string()),
+            // Seconds until the page next changes, so a battery device can sleep until then.
+            (
+                HeaderName::from_static("x-glance-next-change"),
+                refresh.to_string(),
+            ),
+        ]
+    };
+    if let Some(bytes) = pic::cached(&o, &key_version, &page.time_str) {
+        return (headers(bytes.len()), bytes).into_response();
+    }
+    let _one_at_a_time = pic::render_lock().lock().await;
+    if let Some(bytes) = pic::cached(&o, &key_version, &page.time_str) {
+        return (headers(bytes.len()), bytes).into_response();
+    }
+    let (w, h) = o.page_size();
+    let mut url = format!(
+        "{}/?picture=1&screen={}",
+        self_url(&app),
+        look.screen.as_deref().unwrap_or("eink")
+    );
+    if let Some(t) = &look.theme {
+        url.push_str(&format!("&theme={}", urlencode(t)));
+    }
+    if let Some(a) = &q.at {
+        url.push_str(&format!("&at={}", urlencode(a)));
+    }
+    let result = async {
+        let shot = pic::screenshot(&browser, &url, w, h).await?;
+        tokio::task::spawn_blocking(move || pic::convert(&shot, &o).map(|b| (o, b))).await?
+    }
+    .await;
+    match result {
+        Ok((o, bytes)) => {
+            pic::remember(&o, &key_version, &page.time_str, bytes.clone());
+            (headers(bytes.len()), bytes).into_response()
+        }
+        Err(e) => {
+            tracing::warn!("picture failed: {e:#}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("couldn't draw the picture: {e:#}"),
+            )
+                .into_response()
+        }
+    }
+}
+
+/// Where this server can reach itself (requests from 127.0.0.1 need no token).
+fn self_url(app: &App) -> String {
+    let listen = app.runtime().config.listen.clone();
+    match listen.parse::<SocketAddr>() {
+        Ok(a) if a.ip().is_unspecified() => format!("http://127.0.0.1:{}", a.port()),
+        Ok(a) => format!("http://{a}"),
+        Err(_) => "http://127.0.0.1:8080".into(),
+    }
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b':' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 async fn settings_get(State(app): State<Arc<App>>) -> Response {
@@ -663,6 +892,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/version", get(version))
         .route("/api/view", get(view_json))
         .route("/settings", get(settings_get).post(settings_post))
+        .route("/settings/screen", post(screen_post))
+        .route("/image.png", get(picture))
+        .route("/image.bmp", get(picture))
         .route("/settings/plugin", get(plugin_get).post(plugin_post))
         .route(
             "/api/push/{id}",

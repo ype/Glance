@@ -176,6 +176,9 @@ body.no-main { grid-template-areas: "head head" "rule rule" "hero hero" "time ti
 .tapped { opacity: 0.45; text-decoration: line-through; }
 .offline #updated:after { content: " · offline"; font-weight: 700; color: var(--ink); }
 
+/* A still picture has nothing to tap. */
+html.picture .foot a { display: none; }
+
 /* integration CSS */
 {{ css|safe }}
 
@@ -234,6 +237,7 @@ html[data-screen="color"] .warn { color: var(--warn); }
      data-ago="<epoch>"                              → "12m", "3h", "2d"
      data-bar-start/-end="<epoch>" + child .nowmark   → positioned at the current time
      data-cycle                                      → its children take turns, one per minute
+     data-cycle-fast="<ms>"                          → …or every <ms> on colour screens
      .panel.grow with rows class="fit"               → rows that don't fit are hidden,
                                                        counted in the panel's [data-more]
      .panel.scroll + [data-scroll-hint]              → "↓ N more" below a scrolling list
@@ -246,10 +250,16 @@ html[data-screen="color"] .warn { color: var(--warn); }
   var H24 = {{ "true" if v.clock_24h else "false" }};
   var OFFSET = {{ v.utc_offset }} * 1000;
   var SERVER_NOW = {{ v.now_epoch }} * 1000;
+  var FAST = document.documentElement.getAttribute("data-screen") === "color" &&
+    !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Trust the server's clock over the tablet's.
   var skew = SERVER_NOW - new Date().getTime();
   var query = window.location.search || "";
-  var frozen = query.indexOf("at=") >= 0; // preview mode: don't tick or reload
+  // A picture for an e-reader or e-paper board (/image.png renders the page
+  // with ?picture=1): a still frame, drawn once.
+  var PICTURE = /[?&]picture=1/.test(query);
+  var frozen = PICTURE || query.indexOf("at=") >= 0; // preview mode: don't tick or reload
+  if (PICTURE) document.documentElement.className += " picture";
   var loadedAt = new Date().getTime();
 
   function now() { return frozen ? SERVER_NOW : new Date().getTime() + skew; }
@@ -320,6 +330,7 @@ html[data-screen="color"] .warn { color: var(--warn); }
     // Slow animation: children of [data-cycle] take turns, one per minute.
     els = all("[data-cycle]");
     for (i = 0; i < els.length; i++) {
+      if (FAST && els[i].getAttribute("data-cycle-fast")) continue;
       var kids = els[i].children, show = Math.floor(t / 60000) % (kids.length || 1);
       for (var k = 0; k < kids.length; k++) {
         var d = k === show ? "" : "none";
@@ -417,6 +428,7 @@ html[data-screen="color"] .warn { color: var(--warn); }
   var size = window.innerWidth + "x" + window.innerHeight, resizeTimer;
   window.addEventListener("resize", function () {
     clearTimeout(resizeTimer);
+    if (PICTURE) { refit(); return; } // headless browsers size the window after loading
     resizeTimer = setTimeout(function () {
       var now = window.innerWidth + "x" + window.innerHeight;
       if (now !== size) window.location.reload();
@@ -425,6 +437,11 @@ html[data-screen="color"] .warn { color: var(--warn); }
 
   var grows = all(".panel.grow");
   for (var g = 0; g < grows.length; g++) fit(grows[g]);
+  function refit() {
+    var rows = all(".panel.grow .fit");
+    for (var r = 0; r < rows.length; r++) rows[r].style.display = "";
+    for (var g2 = 0; g2 < grows.length; g2++) fit(grows[g2]);
+  }
 
   // Scrollable panels keep their position across redraws (data changes,
   // taps, rotation), and drift back to the top after a few minutes untouched
@@ -470,6 +487,19 @@ html[data-screen="color"] .warn { color: var(--warn); }
   // Align updates to the minute and only touch text that changed, so the
   // e-ink panel does small partial refreshes.
   setTimeout(function () { tick(); setInterval(tick, 60000); }, 60000 - (now() % 60000) + 200);
+  // Colour screens redraw for free, so [data-cycle-fast] animates quickly
+  // (e-ink keeps one frame a minute: every redraw there flashes).
+  if (FAST) {
+    var fast = all("[data-cycle-fast]");
+    for (var fi = 0; fi < fast.length; fi++) (function (el) {
+      var n = 0, kids = el.children, ms = parseInt(el.getAttribute("data-cycle-fast"), 10) || 1000;
+      if (kids.length < 2) return;
+      setInterval(function () {
+        n = (n + 1) % kids.length;
+        for (var k = 0; k < kids.length; k++) kids[k].style.display = k === n ? "" : "none";
+      }, ms);
+    })(fast[fi]);
+  }
   if (!frozen) setInterval(poll, POLL);
   // A full reload every 6h clears e-ink ghosting.
   if (!frozen) setInterval(function () { if (new Date().getTime() - loadedAt > 6 * 3600000) window.location.reload(); }, 600000);
